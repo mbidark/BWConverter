@@ -169,13 +169,13 @@
     stage.addEventListener('pointerup', stopPanning);
     stage.addEventListener('pointercancel', stopPanning);
     stage.addEventListener('lostpointercapture', stopPanning);
-    el('lightboxDownload').addEventListener('click', async () => {
+    el('lightboxDownloadPng').addEventListener('click', () => {
       const item = getCurrentItem();
-      if (item) try {
-        const download = await window.MbiGallery.getDownload(item);
-        U.downloadBlob(download.blob, download.filename);
-        window.MbiUI.toast(`Downloading ${download.filename}`);
-      } catch (err) { window.MbiUI.toast(`Download failed: ${err.message}`, true); }
+      if (item) window.MbiGallery.downloadItem(item.id, 'png');
+    });
+    el('lightboxDownloadPdf').addEventListener('click', () => {
+      const item = getCurrentItem();
+      if (item) window.MbiGallery.downloadItem(item.id, 'pdf');
     });
     el('lightboxInvert').addEventListener('click', invertCurrent);
     el('lightboxEdit').addEventListener('click', () => {

@@ -1,5 +1,5 @@
 /* BUTTONS */
-.btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: 12px; font-weight: 650; cursor: pointer; transition: background var(--transition), color var(--transition), transform 0.1s, opacity var(--transition); }
+.btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: 12px; font-weight: 650; cursor: pointer; transition: background var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition), transform 0.24s cubic-bezier(.2, .8, .2, 1), opacity var(--transition); }
 .btn .icon { width: 15px; height: 15px; }
 .btn:hover:not(:disabled) { background: var(--text); color: var(--bg); }
 .btn:active:not(:disabled) { transform: scale(0.97); }

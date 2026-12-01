@@ -21,7 +21,7 @@
     el('themeSelect').value = state.settings.theme;
     el('layoutSelect').value = state.settings.layout;
     el('thumbSizeSelect').value = state.settings.thumbSize;
-    updateInvertButton();
+    updateInvertSetting();
     window.MbiTheme.apply(state.settings.theme);
     window.MbiGallery.setLayout(state.settings.layout);
     updateLimitHints();
@@ -37,19 +37,18 @@
     el('dropSizeHint').textContent = `${state.settings.maxSizeMB} MB`;
   }
 
-  function updateInvertButton() {
-    const inverted = !!state.settings.invertOutput;
-    const button = el('invertOutputBtn');
-    button.classList.toggle('primary', inverted);
-    button.setAttribute('aria-pressed', String(inverted));
-    button.title = inverted ? 'Output: black background, white details' : 'Output: white background, black details';
-    el('invertOutputLabel').textContent = `Invert colors: ${inverted ? 'On' : 'Off'}`;
+  function updateInvertSetting() {
+    el('invertOutputInput').checked = !!state.settings.invertOutput;
   }
 
   function bindSettings() {
     el('themeSelect').addEventListener('change', (e) => { state.settings.theme = e.target.value; window.MbiTheme.apply(e.target.value); saveSettings(); });
     el('layoutSelect').addEventListener('change', (e) => { state.settings.layout = e.target.value; window.MbiGallery.setLayout(e.target.value); saveSettings(); });
     el('thumbSizeSelect').addEventListener('change', (e) => { state.settings.thumbSize = parseInt(e.target.value, 10); saveSettings(); });
+    el('invertOutputInput').addEventListener('change', (e) => {
+      state.settings.invertOutput = e.target.checked;
+      saveSettings();
+    });
     el('maxFilesInput').addEventListener('change', (e) => {
       let v = parseInt(e.target.value, 10) || 20;
       v = U.clamp(v, 1, 200);
@@ -121,9 +120,6 @@
     if (files.length > queue.length) window.MbiUI.toast(`Batch limited to ${state.settings.maxFiles}.`, true);
 
     state.busy = true;
-    el('clearBtn').disabled = true;
-    el('clearDbBtn').disabled = true;
-    el('zipBtn').disabled = true;
     window.MbiUI.showProgress(true);
     window.MbiUI.setProgress(0);
     window.MbiUI.setPillStatus('busy', 'Processing…');
@@ -183,9 +179,6 @@
     state.busy = false;
     window.MbiUI.showProgress(false);
     window.MbiUI.hideLoading();
-    el('clearBtn').disabled = window.MbiGallery.getItems().length === 0;
-    el('clearDbBtn').disabled = window.MbiGallery.getItems().length === 0;
-    el('zipBtn').disabled = window.MbiGallery.getItems().length === 0;
     refreshDbStats();
     el('fileInput').value = '';
 
@@ -220,54 +213,6 @@
     }
   }
 
-  async function clearAll() {
-    if (state.busy) {
-      window.MbiUI.toast('Wait until the current operation finishes before clearing images.', true);
-      return;
-    }
-    const items = window.MbiGallery.getItems();
-    if (items.length === 0) return;
-    if (!confirm(`Delete ALL ${items.length} stored image(s)? Cannot be undone.`)) return;
-    state.busy = true;
-    window.MbiUI.showLoading('Clearing storage…');
-    try {
-      await window.MbiDB.clearAllImages();
-      items.forEach((i) => { if (i._previewUrl) URL.revokeObjectURL(i._previewUrl); });
-      window.MbiGallery.setItems([]);
-      refreshDbStats();
-      window.MbiUI.toast('All images cleared.');
-    } catch (err) {
-      console.error('Could not clear stored images:', err);
-      window.MbiUI.toast(`Clear failed: ${err.message}`, true);
-    }
-    finally { state.busy = false; window.MbiUI.hideLoading(); }
-  }
-
-  async function downloadZip() {
-    const items = window.MbiGallery.getItems();
-    if (items.length === 0 || state.busy) return;
-    if (typeof JSZip === 'undefined') { window.MbiUI.toast('ZIP unavailable.', true); return; }
-    state.busy = true;
-    window.MbiUI.showLoading('Building ZIP…');
-    window.MbiUI.setPillStatus('busy', 'Zipping…');
-    try {
-      const zip = new JSZip();
-      for (const item of items) {
-        const download = await window.MbiGallery.getDownload(item);
-        zip.file(download.filename, download.blob);
-      }
-      const blob = await zip.generateAsync({ type: 'blob' });
-      U.downloadBlob(blob, 'mbi-dark-black-and-white-images.zip');
-      window.MbiUI.toast('ZIP download started.');
-      window.MbiUI.setPillStatus('ok', 'Ready');
-    } catch (err) {
-      console.error(err);
-      window.MbiUI.toast(`ZIP creation failed: ${err.message}`, true);
-      window.MbiUI.setPillStatus('error', 'Failed');
-      setTimeout(() => window.MbiUI.setPillStatus('ok', 'Ready'), 3000);
-    } finally { state.busy = false; window.MbiUI.hideLoading(); }
-  }
-
   async function exportMetadata() {
     try {
       const items = window.MbiGallery.getItems().map((i) => ({
@@ -300,12 +245,6 @@
     ['dragenter', 'dragover'].forEach((t) => el('dropZone').addEventListener(t, (e) => { e.preventDefault(); e.stopPropagation(); el('dropZone').classList.add('dragover'); }));
     ['dragleave', 'drop'].forEach((t) => el('dropZone').addEventListener(t, (e) => { e.preventDefault(); e.stopPropagation(); el('dropZone').classList.remove('dragover'); }));
     el('dropZone').addEventListener('drop', (e) => handleFiles(e.dataTransfer.files));
-    el('invertOutputBtn').addEventListener('click', () => {
-      state.settings.invertOutput = !state.settings.invertOutput;
-      updateInvertButton();
-      saveSettings();
-    });
-
     // Global drop overlay
     let dragCounter = 0;
     let globalDropTimer = null;
@@ -339,11 +278,7 @@
       if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
     });
 
-    el('clearBtn').addEventListener('click', clearAll);
-    el('zipBtn').addEventListener('click', downloadZip);
-    el('exportDbBtn').addEventListener('click', downloadZip);
     el('backupBtn').addEventListener('click', exportMetadata);
-    el('clearDbBtn').addEventListener('click', clearAll);
 
     document.querySelectorAll('.view-toggle-btn').forEach((b) => b.addEventListener('click', () => {
       document.querySelectorAll('.view-toggle-btn').forEach((x) => x.classList.remove('active'));
@@ -365,6 +300,12 @@
     el('homeBulkDelBtn').addEventListener('click', () => window.MbiGallery.bulkDelete());
     el('bulkZipBtn').addEventListener('click', () => window.MbiGallery.bulkZip());
     el('homeBulkZipBtn').addEventListener('click', () => window.MbiGallery.bulkZip());
+    el('bulkPdfBtn').addEventListener('click', () => window.MbiGallery.bulkPdf());
+    el('homeBulkPdfBtn').addEventListener('click', () => window.MbiGallery.bulkPdf());
+    el('bulkInvertBtn').addEventListener('click', () => window.MbiGallery.bulkInvert());
+    el('homeBulkInvertBtn').addEventListener('click', () => window.MbiGallery.bulkInvert());
+    el('selectAllBtn').addEventListener('click', () => window.MbiGallery.selectAll(true));
+    el('homeSelectAllBtn').addEventListener('click', () => window.MbiGallery.selectAll());
 
     window.MbiRouter.onViewChange((v) => { if (v === 'settings') refreshDbStats(); });
   }
@@ -376,8 +317,8 @@
       requestAnimationFrame(() => el('keyboardShortcuts').scrollIntoView({ behavior: 'smooth', block: 'center' }));
     };
     cmd.register({ title: 'Open file picker', icon: 'i-upload', shortcut: 'Ctrl/⌘+O', run: () => el('fileInput').click() });
-    cmd.register({ title: 'Download all as ZIP', icon: 'i-download', shortcut: 'Ctrl/⌘+S', run: () => downloadZip() });
-    cmd.register({ title: 'Clear all images', icon: 'i-trash', run: () => clearAll() });
+    cmd.register({ title: 'Download selected as ZIP', icon: 'i-download', shortcut: 'Ctrl/⌘+S', run: () => window.MbiGallery.bulkZip() });
+    cmd.register({ title: 'Download selected as PDF', icon: 'i-download', run: () => window.MbiGallery.bulkPdf() });
     cmd.register({ title: 'Go to Invert', icon: 'i-invert', run: () => window.MbiRouter.switchTo('invert') });
     cmd.register({ title: 'Go to Gallery', icon: 'i-grid', run: () => window.MbiRouter.switchTo('gallery') });
     cmd.register({ title: 'Go to Settings', icon: 'i-settings', run: () => window.MbiRouter.switchTo('settings') });
@@ -436,14 +377,13 @@
       }).catch(() => {});
     }
 
-    console.log('%c MBI Dark · Image Lab ', 'background:#111;color:#fff;font-weight:bold;padding:3px 8px;border-radius:4px;', 'v4.4.0');
+    console.log('%c MBI Dark · Image Lab ', 'background:#111;color:#fff;font-weight:bold;padding:3px 8px;border-radius:4px;', 'v4.5.0');
   }
 
   // Expose for other modules
   window.MbiApp = {
     deleteItem,
     getNextId: () => state.nextId++,
-    clearAll,
     isBusy: () => state.busy,
   };
 

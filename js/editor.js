@@ -7,7 +7,10 @@
     historyIndex: -1,
     activeTab: 'filters',
     pendingFilters: {},
-    pendingTransform: { rotate: 0, flipH: false, flipV: false },
+    pendingTransform: { rotate: 0, flipH: false, flipV: false, crop: null },
+    cropMode: false,
+    cropDraft: null,
+    cropDrag: null,
   };
   let closeTimer = null;
 
@@ -19,6 +22,7 @@
     { key: 'saturate', label: 'Saturation', min: 0, max: 200, def: 100, unit: '%' },
     { key: 'hueRotate', label: 'Hue', min: -180, max: 180, def: 0, unit: '°' },
     { key: 'blur', label: 'Blur', min: 0, max: 20, def: 0, unit: 'px' },
+    { key: 'sharpen', label: 'Sharpen', min: 0, max: 100, def: 0, unit: '%' },
     { key: 'grayscale', label: 'Grayscale', type: 'toggle' },
     { key: 'sepia', label: 'Sepia', type: 'toggle' },
     { key: 'invert', label: 'Invert', type: 'toggle' },
@@ -46,7 +50,10 @@
     closeTimer = null;
     state.item = item;
     state.pendingFilters = {};
-    state.pendingTransform = { rotate: 0, flipH: false, flipV: false };
+    state.pendingTransform = { rotate: 0, flipH: false, flipV: false, crop: null };
+    state.cropMode = false;
+    state.cropDraft = null;
+    state.cropDrag = null;
     state.history = [];
     state.historyIndex = -1;
     state.activeTab = 'filters';
@@ -70,12 +77,19 @@
   }
 
   function setActiveTab(tab) {
+    if (state.cropMode && tab !== 'transform') return;
     state.activeTab = tab;
-    document.querySelectorAll('.editor-tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
+    document.querySelectorAll('.editor-tab').forEach((t) => {
+      t.disabled = state.cropMode && t.dataset.tab !== 'transform';
+      t.classList.toggle('active', t.dataset.tab === tab);
+    });
     renderPanel();
   }
 
   function renderPanel() {
+    document.querySelectorAll('.editor-tab').forEach((tab) => {
+      tab.disabled = state.cropMode && tab.dataset.tab !== 'transform';
+    });
     const body = el('editorTabBody');
     body.innerHTML = '';
     if (state.activeTab === 'filters') renderFiltersPanel(body);
@@ -184,6 +198,22 @@
   }
 
   function renderTransformPanel(body) {
+    const angle = document.createElement('div');
+    angle.className = 'editor-ctrl';
+    angle.innerHTML = `
+      <div class="editor-ctrl-label"><span>Straighten</span><span class="val">${state.pendingTransform.rotate.toFixed(1)}°</span></div>
+      <input type="range" min="-180" max="180" step="0.1" value="${state.pendingTransform.rotate}">
+    `;
+    const angleRange = angle.querySelector('input');
+    const angleValue = angle.querySelector('.val');
+    angleRange.addEventListener('input', (e) => {
+      state.pendingTransform.rotate = parseFloat(e.target.value);
+      angleValue.textContent = `${state.pendingTransform.rotate.toFixed(1)}°`;
+      redraw();
+    });
+    angleRange.addEventListener('change', pushHistory);
+    body.appendChild(angle);
+
     const rotRow = document.createElement('div');
     rotRow.className = 'editor-btn-row';
     ['-90', '90'].forEach((deg) => {
@@ -192,8 +222,9 @@
       btn.type = 'button';
       btn.innerHTML = `<svg class="icon"><use href="#i-rotate"/></svg> ${deg}°`;
       btn.addEventListener('click', () => {
-        state.pendingTransform.rotate = (state.pendingTransform.rotate + parseInt(deg, 10)) % 360;
+        state.pendingTransform.rotate = ((state.pendingTransform.rotate + parseInt(deg, 10) + 180) % 360 + 360) % 360 - 180;
         pushHistory();
+        renderPanel();
         redraw();
       });
       rotRow.appendChild(btn);
@@ -221,8 +252,203 @@
     reset.style.width = '100%';
     reset.style.justifyContent = 'center';
     reset.innerHTML = '<svg class="icon"><use href="#i-undo"/></svg> Reset transform';
-    reset.addEventListener('click', () => { state.pendingTransform = { rotate: 0, flipH: false, flipV: false }; pushHistory(); redraw(); });
+    reset.addEventListener('click', () => {
+      state.cropMode = false;
+      state.cropDraft = null;
+      state.pendingTransform = { rotate: 0, flipH: false, flipV: false, crop: null };
+      el('editorSave').disabled = false;
+      pushHistory();
+      renderPanel();
+      redraw();
+    });
     body.appendChild(reset);
+
+    const cropActions = document.createElement('div');
+    cropActions.className = 'editor-btn-row editor-crop-actions';
+    const cropButton = document.createElement('button');
+    cropButton.className = 'btn';
+    cropButton.type = 'button';
+    cropButton.textContent = state.cropMode ? 'Adjusting crop…' : 'Adjust crop';
+    cropButton.disabled = state.cropMode;
+    cropButton.addEventListener('click', () => startCrop());
+    const applyCropButton = document.createElement('button');
+    applyCropButton.className = 'btn primary';
+    applyCropButton.type = 'button';
+    applyCropButton.textContent = 'Apply crop';
+    applyCropButton.disabled = !state.cropMode;
+    applyCropButton.addEventListener('click', applyCrop);
+    cropActions.append(cropButton, applyCropButton);
+    body.appendChild(cropActions);
+
+    if (state.cropMode) {
+      const cancelCropButton = document.createElement('button');
+      cancelCropButton.className = 'btn';
+      cancelCropButton.type = 'button';
+      cancelCropButton.textContent = 'Cancel crop';
+      cancelCropButton.addEventListener('click', cancelCrop);
+      body.appendChild(cancelCropButton);
+    }
+
+    const resetCropButton = document.createElement('button');
+    resetCropButton.className = 'btn';
+    resetCropButton.type = 'button';
+    resetCropButton.style.width = '100%';
+    resetCropButton.style.justifyContent = 'center';
+    resetCropButton.textContent = 'Reset crop';
+    resetCropButton.disabled = !state.pendingTransform.crop && !state.cropMode;
+    resetCropButton.addEventListener('click', resetCrop);
+    body.appendChild(resetCropButton);
+  }
+
+  function startCrop() {
+    state.cropMode = true;
+    state.cropDraft = state.pendingTransform.crop
+      ? { ...state.pendingTransform.crop }
+      : { x: 0.06, y: 0.06, w: 0.88, h: 0.88 };
+    el('editorSave').disabled = true;
+    renderPanel();
+    redraw();
+  }
+
+  function applyCrop() {
+    if (!state.cropMode || !state.cropDraft) return;
+    state.pendingTransform.crop = { ...state.cropDraft };
+    state.cropMode = false;
+    state.cropDraft = null;
+    el('editorSave').disabled = false;
+    pushHistory();
+    renderPanel();
+    redraw();
+  }
+
+  function cancelCrop() {
+    state.cropMode = false;
+    state.cropDraft = null;
+    state.cropDrag = null;
+    el('editorSave').disabled = false;
+    renderPanel();
+    redraw();
+  }
+
+  function resetCrop() {
+    state.cropMode = false;
+    state.cropDraft = null;
+    state.cropDrag = null;
+    state.pendingTransform.crop = null;
+    el('editorSave').disabled = false;
+    pushHistory();
+    renderPanel();
+    redraw();
+  }
+
+  function updateCropOverlay() {
+    const overlay = el('editorCropOverlay');
+    if (!state.cropMode || !state.cropDraft) {
+      overlay.hidden = true;
+      return;
+    }
+    const stage = el('editorStage').getBoundingClientRect();
+    const canvas = el('editorCanvas').getBoundingClientRect();
+    overlay.style.left = `${canvas.left - stage.left}px`;
+    overlay.style.top = `${canvas.top - stage.top}px`;
+    overlay.style.width = `${canvas.width}px`;
+    overlay.style.height = `${canvas.height}px`;
+    const selection = el('editorCropSelection');
+    selection.style.left = `${state.cropDraft.x * 100}%`;
+    selection.style.top = `${state.cropDraft.y * 100}%`;
+    selection.style.width = `${state.cropDraft.w * 100}%`;
+    selection.style.height = `${state.cropDraft.h * 100}%`;
+    overlay.hidden = false;
+  }
+
+  function cropPoint(event) {
+    const rect = el('editorCanvas').getBoundingClientRect();
+    return {
+      x: U.clamp((event.clientX - rect.left) / rect.width, 0, 1),
+      y: U.clamp((event.clientY - rect.top) / rect.height, 0, 1),
+    };
+  }
+
+  function startCropDrag(event) {
+    if (!state.cropMode || event.button !== 0) return;
+    const point = cropPoint(event);
+    const selection = el('editorCropSelection').getBoundingClientRect();
+    const inside = event.clientX >= selection.left && event.clientX <= selection.right &&
+      event.clientY >= selection.top && event.clientY <= selection.bottom;
+    const handle = event.target.closest('[data-handle]')?.dataset.handle;
+    state.cropDrag = {
+      pointerId: event.pointerId,
+      start: point,
+      initial: { ...state.cropDraft },
+      mode: handle ? 'resize' : (inside ? 'move' : 'new'),
+      handle,
+    };
+    el('editorCropOverlay').setPointerCapture(event.pointerId);
+    event.preventDefault();
+  }
+
+  function moveCropDrag(event) {
+    const drag = state.cropDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const point = cropPoint(event);
+    const dx = point.x - drag.start.x;
+    const dy = point.y - drag.start.y;
+    if (drag.mode === 'new') {
+      const x = U.clamp(Math.min(drag.start.x, point.x), 0, 0.97);
+      const y = U.clamp(Math.min(drag.start.y, point.y), 0, 0.97);
+      state.cropDraft = {
+        x,
+        y,
+        w: U.clamp(Math.abs(dx), 0.03, 1 - x),
+        h: U.clamp(Math.abs(dy), 0.03, 1 - y),
+      };
+    } else if (drag.mode === 'move') {
+      state.cropDraft = {
+        ...drag.initial,
+        x: U.clamp(drag.initial.x + dx, 0, 1 - drag.initial.w),
+        y: U.clamp(drag.initial.y + dy, 0, 1 - drag.initial.h),
+      };
+    } else {
+      let left = drag.initial.x;
+      let right = left + drag.initial.w;
+      let top = drag.initial.y;
+      let bottom = top + drag.initial.h;
+      if (drag.handle.includes('w')) left = U.clamp(left + dx, 0, right - 0.03);
+      else right = U.clamp(right + dx, left + 0.03, 1);
+      if (drag.handle.includes('n')) top = U.clamp(top + dy, 0, bottom - 0.03);
+      else bottom = U.clamp(bottom + dy, top + 0.03, 1);
+      state.cropDraft = { x: left, y: top, w: right - left, h: bottom - top };
+    }
+    updateCropOverlay();
+  }
+
+  function stopCropDrag(event) {
+    if (state.cropDrag?.pointerId !== event.pointerId) return;
+    state.cropDrag = null;
+  }
+
+  function applySharpen(context, width, height, amount) {
+    if (!amount) return;
+    const source = context.getImageData(0, 0, width, height);
+    const output = context.createImageData(width, height);
+    const strength = amount / 100;
+    const centerWeight = 1 + strength * 4;
+    const { data } = source;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const index = (y * width + x) * 4;
+        const top = (Math.max(0, y - 1) * width + x) * 4;
+        const bottom = (Math.min(height - 1, y + 1) * width + x) * 4;
+        const left = (y * width + Math.max(0, x - 1)) * 4;
+        const right = (y * width + Math.min(width - 1, x + 1)) * 4;
+        for (let channel = 0; channel < 3; channel++) {
+          output.data[index + channel] = data[index + channel] * centerWeight -
+            strength * (data[top + channel] + data[bottom + channel] + data[left + channel] + data[right + channel]);
+        }
+        output.data[index + 3] = data[index + 3];
+      }
+    }
+    context.putImageData(output, 0, 0);
   }
 
   async function redraw() {
@@ -232,7 +458,10 @@
     if (!ctx) throw new Error('Canvas is not supported by this browser.');
     const img = state.originalImg;
 
-    const filterStr = window.MbiProcessor.buildFilterString(state.pendingFilters);
+    const filters = { ...state.pendingFilters };
+    const sharpness = filters.sharpen || 0;
+    delete filters.sharpen;
+    const filterStr = window.MbiProcessor.buildFilterString(filters);
     const { rotate, flipH, flipV } = state.pendingTransform;
     const rad = (rotate * Math.PI) / 180;
     const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
@@ -240,16 +469,28 @@
     const nw = Math.round(sw * cos + sh * sin);
     const nh = Math.round(sw * sin + sh * cos);
 
-    canvas.width = nw;
-    canvas.height = nh;
-    ctx.clearRect(0, 0, nw, nh);
-    ctx.filter = filterStr || 'none';
-    ctx.save();
-    ctx.translate(nw / 2, nh / 2);
-    ctx.rotate(rad);
-    ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
-    ctx.drawImage(img, -sw / 2, -sh / 2, sw, sh);
-    ctx.restore();
+    const transformed = document.createElement('canvas');
+    transformed.width = nw;
+    transformed.height = nh;
+    const transformContext = transformed.getContext('2d');
+    if (!transformContext) throw new Error('Canvas is not supported by this browser.');
+    transformContext.filter = filterStr || 'none';
+    transformContext.translate(nw / 2, nh / 2);
+    transformContext.rotate(rad);
+    transformContext.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+    transformContext.drawImage(img, -sw / 2, -sh / 2, sw, sh);
+
+    const crop = state.cropMode ? null : state.pendingTransform.crop;
+    const cropX = crop ? U.clamp(Math.round(crop.x * nw), 0, nw - 1) : 0;
+    const cropY = crop ? U.clamp(Math.round(crop.y * nh), 0, nh - 1) : 0;
+    const cropWidth = crop ? U.clamp(Math.round(crop.w * nw), 1, nw - cropX) : nw;
+    const cropHeight = crop ? U.clamp(Math.round(crop.h * nh), 1, nh - cropY) : nh;
+    canvas.width = cropWidth;
+    canvas.height = cropHeight;
+    ctx.clearRect(0, 0, cropWidth, cropHeight);
+    ctx.drawImage(transformed, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+    applySharpen(ctx, cropWidth, cropHeight, sharpness);
+    updateCropOverlay();
   }
 
   function pushHistory() {
@@ -275,6 +516,9 @@
     const snap = JSON.parse(state.history[state.historyIndex]);
     state.pendingFilters = snap.filters;
     state.pendingTransform = snap.transform;
+    state.cropMode = false;
+    state.cropDraft = null;
+    el('editorSave').disabled = false;
     updateHistoryButtons();
     renderPanel();
     redraw();
@@ -286,12 +530,32 @@
     const snap = JSON.parse(state.history[state.historyIndex]);
     state.pendingFilters = snap.filters;
     state.pendingTransform = snap.transform;
+    state.cropMode = false;
+    state.cropDraft = null;
+    el('editorSave').disabled = false;
     updateHistoryButtons();
     renderPanel();
     redraw();
   }
 
+  function restoreOriginal() {
+    state.pendingFilters = {};
+    state.pendingTransform = { rotate: 0, flipH: false, flipV: false, crop: null };
+    state.cropMode = false;
+    state.cropDraft = null;
+    state.cropDrag = null;
+    el('editorSave').disabled = false;
+    pushHistory();
+    renderPanel();
+    redraw();
+    window.MbiUI.toast('Restored the original image.');
+  }
+
   async function saveAsNew() {
+    if (state.cropMode) {
+      window.MbiUI.toast('Apply or cancel the crop before saving.', true);
+      return;
+    }
     try {
       const canvas = el('editorCanvas');
       const blob = await new Promise((res, rej) => canvas.toBlob((result) => result ? res(result) : rej(new Error('PNG export failed.')), 'image/png'));
@@ -325,8 +589,16 @@
     document.querySelectorAll('.editor-tab').forEach((tab) => tab.addEventListener('click', () => setActiveTab(tab.dataset.tab)));
     el('editorUndo').addEventListener('click', undo);
     el('editorRedo').addEventListener('click', redo);
+    el('editorRestore').addEventListener('click', restoreOriginal);
     el('editorSave').addEventListener('click', saveAsNew);
+    const cropOverlay = el('editorCropOverlay');
+    cropOverlay.addEventListener('pointerdown', startCropDrag);
+    cropOverlay.addEventListener('pointermove', moveCropDrag);
+    cropOverlay.addEventListener('pointerup', stopCropDrag);
+    cropOverlay.addEventListener('pointercancel', stopCropDrag);
+    cropOverlay.addEventListener('lostpointercapture', stopCropDrag);
+    window.addEventListener('resize', updateCropOverlay);
   }
 
-  window.MbiEditor = { open, close, bind, undo, redo };
+  window.MbiEditor = { open, close, bind, undo, redo, restoreOriginal };
 })();

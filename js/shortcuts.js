@@ -6,15 +6,39 @@
 
   function bindCustomCursor() {
     const cursor = document.getElementById('customCursor');
+    const toggleButton = document.getElementById('cursorToggleBtn');
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
     const setEnabled = (enabled) => {
+      if (enabled && !finePointer.matches) {
+        window.MbiUI.toast('Custom cursor requires a mouse or trackpad.', true);
+        return false;
+      }
+
       customCursorEnabled = enabled;
       document.documentElement.classList.toggle('custom-cursor-enabled', enabled);
       document.documentElement.classList.remove('custom-cursor-active');
       cursor.classList.remove('is-visible', 'is-clicking');
       latestPointer = null;
-      if (enabled) cursorFrame = 0;
+      if (toggleButton) {
+        toggleButton.setAttribute('aria-pressed', String(enabled));
+        toggleButton.setAttribute('aria-label', `${enabled ? 'Disable' : 'Enable'} custom cursor`);
+        toggleButton.textContent = enabled ? 'On' : 'Off';
+      }
+      try { localStorage.setItem('mbi-dark-custom-cursor', String(enabled)); } catch { /* ignore */ }
+      return true;
     };
+
+    toggleButton?.addEventListener('click', () => {
+      if (setEnabled(!customCursorEnabled)) {
+        window.MbiUI.toast(`Custom cursor: ${customCursorEnabled ? 'On' : 'Off'}`);
+      }
+    });
+    try {
+      if (localStorage.getItem('mbi-dark-custom-cursor') === 'true' && finePointer.matches) setEnabled(true);
+    } catch { /* ignore */ }
+    finePointer.addEventListener('change', (event) => {
+      if (!event.matches && customCursorEnabled) setEnabled(false);
+    });
 
     document.addEventListener('pointermove', (event) => {
       if (!customCursorEnabled || event.pointerType === 'touch') return;
@@ -58,12 +82,9 @@
     });
     return {
       toggle() {
-        if (!finePointer.matches) {
-          window.MbiUI.toast('Custom cursor requires a mouse or trackpad.', true);
-          return;
+        if (setEnabled(!customCursorEnabled)) {
+          window.MbiUI.toast(`Custom cursor: ${customCursorEnabled ? 'On' : 'Off'}`);
         }
-        setEnabled(!customCursorEnabled);
-        window.MbiUI.toast(`Custom cursor: ${customCursorEnabled ? 'On' : 'Off'}`);
       },
     };
   }
@@ -102,7 +123,7 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (!palette.hidden) window.MbiCommandPalette.close();
-        document.getElementById('zipBtn').click();
+        window.MbiGallery.bulkZip();
         return;
       }
 

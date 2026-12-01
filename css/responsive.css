@@ -55,6 +55,7 @@
   .lightbox-actions { flex: 1 1 100%; justify-content: center; gap: 4px; flex-wrap: wrap; }
   .lightbox-actions .icon-btn { width: 32px; height: 32px; }
   .editor-save-label { display: none; }
+  .editor-restore-label { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

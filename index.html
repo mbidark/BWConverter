@@ -87,7 +87,7 @@
 
       <div class="sidebar-footer">
         <span class="local-tag"><span class="dot"></span>IndexedDB</span>
-        <span class="version">v4.4.0</span>
+        <span class="version">v4.5.0</span>
       </div>
     </aside>
 
@@ -142,13 +142,13 @@
             </div>
           </div>
           <div class="actions">
-            <button class="btn" id="invertOutputBtn" type="button" aria-pressed="false" title="Output: white background, black details"><svg class="icon"><use href="#i-invert"/></svg><span id="invertOutputLabel">Invert colors: Off</span></button>
-            <button class="btn" id="clearBtn" type="button" disabled><svg class="icon"><use href="#i-trash"/></svg> Clear all</button>
-            <button class="btn primary" id="zipBtn" type="button" disabled><svg class="icon"><use href="#i-download"/></svg> Download ZIP</button>
             <button class="btn" id="homeSelectModeBtn" type="button"><svg class="icon"><use href="#i-check"/></svg> Select</button>
             <div class="bulk-actions" id="homeBulkActions" hidden>
               <span class="bulk-count" id="homeBulkCount" aria-live="polite">0 selected</span>
-              <button class="btn small" id="homeBulkZipBtn" type="button"><svg class="icon"><use href="#i-download"/></svg> Selected ZIP</button>
+              <button class="btn small ghost" id="homeSelectAllBtn" type="button">Select all</button>
+              <button class="btn small" id="homeBulkInvertBtn" type="button"><svg class="icon"><use href="#i-invert"/></svg> Invert</button>
+              <button class="btn small" id="homeBulkZipBtn" type="button"><svg class="icon"><use href="#i-download"/></svg> ZIP</button>
+              <button class="btn small" id="homeBulkPdfBtn" type="button">PDF</button>
               <button class="btn small danger" id="homeBulkDelBtn" type="button"><svg class="icon"><use href="#i-trash"/></svg> Delete selected</button>
               <button class="btn small ghost" id="homeBulkCancelBtn" type="button">Cancel</button>
             </div>
@@ -194,8 +194,11 @@
             </button>
             <div class="bulk-actions" id="bulkActions" hidden>
               <span class="bulk-count" id="bulkCount" aria-live="polite">0 selected</span>
+              <button class="btn small ghost" id="selectAllBtn" type="button">Select all</button>
+              <button class="btn small" id="bulkInvertBtn" type="button"><svg class="icon"><use href="#i-invert"/></svg> Invert</button>
               <button class="btn small" id="bulkZipBtn" type="button"><svg class="icon"><use href="#i-download"/></svg> ZIP</button>
-              <button class="btn small danger" id="bulkDelBtn" type="button"><svg class="icon"><use href="#i-trash"/></svg> Delete</button>
+              <button class="btn small" id="bulkPdfBtn" type="button">PDF</button>
+              <button class="btn small danger" id="bulkDelBtn" type="button"><svg class="icon"><use href="#i-trash"/></svg> Delete selected</button>
               <button class="btn small ghost" id="bulkCancelBtn" type="button">Cancel</button>
             </div>
           </div>
@@ -220,6 +223,10 @@
               <div><label for="layoutSelect">Gallery layout</label><p class="settings-desc">Grid or list.</p></div>
               <select id="layoutSelect" class="select"><option value="grid">Grid</option><option value="list">List</option></select>
             </div>
+            <div class="settings-row">
+              <div><label for="cursorToggleBtn">Custom cursor</label><p class="settings-desc">Animated cursor for mouse and trackpad.</p></div>
+              <button class="btn ghost small" id="cursorToggleBtn" type="button" aria-pressed="false" aria-label="Enable custom cursor">Off</button>
+            </div>
           </div>
 
           <div class="settings-card">
@@ -240,6 +247,10 @@
               <div><label for="thumbSizeSelect">Thumbnail size</label><p class="settings-desc">Smaller = faster gallery.</p></div>
               <select id="thumbSizeSelect" class="select"><option value="200">200px</option><option value="300">300px</option><option value="400">400px</option></select>
             </div>
+            <div class="settings-row">
+              <div><label for="invertOutputInput">Invert new images</label><p class="settings-desc">Save black backgrounds with white details.</p></div>
+              <input id="invertOutputInput" type="checkbox" aria-label="Invert colors for new images">
+            </div>
           </div>
 
           <div class="settings-card">
@@ -248,14 +259,8 @@
             <div class="settings-row"><div><label>Images</label><p class="settings-desc">Total in IndexedDB.</p></div><span class="badge" id="dbCountBadge">0</span></div>
             <div class="settings-row"><div><label>Size</label><p class="settings-desc">Estimated storage.</p></div><span class="badge" id="dbSizeBadge">0 B</span></div>
             <div class="settings-row"><div><label>Quota</label><p class="settings-desc">Browser storage usage.</p></div><span class="badge" id="dbQuotaBadge">—</span></div>
-            <div class="settings-row" style="border-top:1px solid var(--line);padding-top:14px">
-              <button class="btn" id="exportDbBtn" type="button" style="width:100%;justify-content:center"><svg class="icon"><use href="#i-download"/></svg> Export all as ZIP</button>
-            </div>
             <div class="settings-row" style="border-top:1px solid var(--line)">
               <button class="btn" id="backupBtn" type="button" style="width:100%;justify-content:center"><svg class="icon"><use href="#i-clipboard"/></svg> Backup metadata (JSON)</button>
-            </div>
-            <div class="settings-row" style="border-top:1px solid var(--line)">
-              <button class="btn" id="clearDbBtn" type="button" style="width:100%;justify-content:center;color:var(--danger);border-color:var(--danger)"><svg class="icon"><use href="#i-trash"/></svg> Delete all stored images</button>
             </div>
           </div>
 
@@ -264,7 +269,7 @@
             <p class="settings-desc" style="margin:0 0 12px">Use Ctrl on Windows/Linux or ⌘ on macOS.</p>
             <div class="shortcut-list">
               <div class="shortcut-row"><span>Open image picker</span><kbd>Ctrl/⌘ + O</kbd></div>
-              <div class="shortcut-row"><span>Download all images as ZIP</span><kbd>Ctrl/⌘ + S</kbd></div>
+              <div class="shortcut-row"><span>Download selected images as ZIP</span><kbd>Ctrl/⌘ + S</kbd></div>
               <div class="shortcut-row"><span>Open command palette</span><kbd>Ctrl/⌘ + K</kbd></div>
               <div class="shortcut-row"><span>Toggle custom cursor</span><kbd>Ctrl + Alt + M</kbd></div>
               <div class="shortcut-row"><span>Undo / redo while editing</span><kbd>Ctrl/⌘ + Z / Shift + Z</kbd></div>
@@ -278,7 +283,7 @@
             <div class="settings-card-head"><svg class="icon"><use href="#i-info"/></svg><h3>About</h3></div>
             <p class="settings-desc" style="margin:0 0 10px">MBI Dark Image Lab — a fully client-side image editor. Nothing leaves your device.</p>
             <p class="settings-desc" style="margin:0 0 10px">Images are stored in IndexedDB and persist across refreshes.</p>
-            <p class="settings-desc" style="margin:0">Version 4.4.0 · Vanilla JS · Web Worker powered · PDF.js 6.5.438</p>
+            <p class="settings-desc" style="margin:0">Version 4.5.0 · Vanilla JS · Web Worker powered · PDF.js 6.5.438</p>
           </div>
         </div>
       </section>
@@ -302,7 +307,8 @@
           <button class="icon-btn" id="lightboxZoomOut" aria-label="Zoom out"><svg class="icon"><use href="#i-zoom-out"/></svg></button>
           <button class="icon-btn" id="lightboxZoomIn" aria-label="Zoom in"><svg class="icon"><use href="#i-zoom-in"/></svg></button>
           <button class="btn small" id="lightboxInvert" type="button" aria-label="Invert image" title="Invert image"><svg class="icon"><use href="#i-invert"/></svg> Invert</button>
-          <button class="icon-btn" id="lightboxDownload" aria-label="Download"><svg class="icon"><use href="#i-download"/></svg></button>
+          <button class="btn small" id="lightboxDownloadPng" type="button" aria-label="Download PNG">PNG</button>
+          <button class="btn small" id="lightboxDownloadPdf" type="button" aria-label="Download PDF">PDF</button>
           <button class="icon-btn" id="lightboxEdit" aria-label="Edit"><svg class="icon"><use href="#i-edit"/></svg></button>
           <button class="icon-btn" id="lightboxDelete" aria-label="Delete"><svg class="icon"><use href="#i-trash"/></svg></button>
         </div>
@@ -322,6 +328,7 @@
         <div class="editor-header-right">
           <button class="icon-btn" id="editorUndo" aria-label="Undo" title="Undo"><svg class="icon"><use href="#i-undo"/></svg></button>
           <button class="icon-btn" id="editorRedo" aria-label="Redo" title="Redo"><svg class="icon"><use href="#i-redo"/></svg></button>
+          <button class="btn ghost" id="editorRestore" type="button" title="Restore original image"><svg class="icon"><use href="#i-undo"/></svg><span class="editor-restore-label">Restore original</span></button>
           <button class="btn primary" id="editorSave" type="button"><svg class="icon"><use href="#i-check"/></svg><span class="editor-save-label">Save as new</span></button>
         </div>
       </header>
@@ -338,6 +345,14 @@
         </aside>
         <div class="editor-stage" id="editorStage">
           <canvas id="editorCanvas"></canvas>
+          <div class="editor-crop-overlay" id="editorCropOverlay" hidden>
+            <div class="editor-crop-selection" id="editorCropSelection">
+              <span class="crop-handle nw" data-handle="nw"></span>
+              <span class="crop-handle ne" data-handle="ne"></span>
+              <span class="crop-handle sw" data-handle="sw"></span>
+              <span class="crop-handle se" data-handle="se"></span>
+            </div>
+          </div>
           <div class="editor-loading" id="editorLoading" hidden><svg class="icon spin"><use href="#i-spinner"/></svg></div>
         </div>
       </div>
@@ -383,6 +398,7 @@
   <script src="js/db.js"></script>
   <script src="js/theme.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/pdf-export.js"></script>
   <script src="js/processor.js"></script>
   <script src="js/router.js"></script>
   <script src="js/gallery.js"></script>
