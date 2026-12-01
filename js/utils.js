@@ -1,8 +1,20 @@
 (() => {
   'use strict';
+  const MAX_IMAGE_PIXELS = 20_000_000;
+  const MAX_CANVAS_DIMENSION = 32_767;
+
   const U = {
+    MAX_IMAGE_PIXELS,
     $: (id) => document.getElementById(id),
     $$: (sel, root = document) => root.querySelectorAll(sel),
+    assertImageDimensions(width, height, label = 'Image') {
+      if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) {
+        throw new Error(`${label} has invalid dimensions.`);
+      }
+      if (width > MAX_CANVAS_DIMENSION || height > MAX_CANVAS_DIMENSION || width * height > MAX_IMAGE_PIXELS) {
+        throw new Error(`${label} exceeds the safe canvas limit (20 megapixels maximum).`);
+      }
+    },
     formatBytes(bytes) {
       if (!bytes || bytes < 0) return '0 B';
       if (bytes < 1024) return `${bytes} B`;

@@ -3,6 +3,8 @@
   let worker = null;
   let pending = new Map();
   let nextTaskId = 1;
+  let pdfJsLoadPromise = null;
+  const pdfJsBootstrapUrl = new URL('pdfjs-bootstrap.js', document.currentScript.src);
 
   function getWorker() {
     if (worker) return worker;
@@ -29,14 +31,14 @@
     return worker;
   }
 
-  function runWorker(type, payload) {
+  function runWorker(type, payload, transfer = []) {
     const w = getWorker();
     if (!w) return null;
     return new Promise((resolve, reject) => {
       const id = nextTaskId++;
       pending.set(id, { resolve, reject });
       try {
-        w.postMessage({ id, type, payload });
+        w.postMessage({ id, type, payload }, transfer);
       } catch (err) {
         pending.delete(id);
         reject(err);
@@ -44,11 +46,15 @@
     });
   }
 
+  function isDimensionError(err) {
+    return /invalid dimensions|safe canvas limit/i.test(err?.message || String(err));
+  }
+
   /* Fallback: main-thread monochrome conversion */
   async function monochromeMainThread(file, maxSizeMB, invert) {
     const img = await U.loadImageFromFile(file);
     const w = img.naturalWidth, h = img.naturalHeight;
-    if (!w || !h) throw new Error('Invalid dimensions.');
+    U.assertImageDimensions(w, h);
     const canvas = document.createElement('canvas');
     canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -74,22 +80,37 @@
     if (file.size > maxSizeMB * 1024 * 1024) throw new Error(`Exceeds ${maxSizeMB} MB.`);
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const result = await runWorker('monochrome', { buffer: arrayBuffer, mime: file.type, invert });
+      const result = await runWorker('monochrome', { buffer: arrayBuffer, mime: file.type, invert }, [arrayBuffer]);
       if (result) return result;
     } catch (err) {
+      if (isDimensionError(err)) throw err;
       console.warn('Worker monochrome conversion failed, falling back:', err);
     }
     return monochromeMainThread(file, maxSizeMB, invert);
   }
 
+  async function ensurePdfJs() {
+    if (window.pdfjsLib) return window.pdfjsLib;
+    if (!pdfJsLoadPromise) {
+      pdfJsLoadPromise = import(pdfJsBootstrapUrl.href)
+        .then(() => window.pdfjsLib)
+        .catch((err) => {
+          pdfJsLoadPromise = null;
+          throw new Error(`PDF support could not be loaded: ${err.message}`);
+        });
+    }
+    const pdfjsLib = await pdfJsLoadPromise;
+    if (!pdfjsLib) throw new Error('PDF support is unavailable because the PDF renderer could not be loaded.');
+    return pdfjsLib;
+  }
+
   async function* convertPdfToMonochrome(file, maxSizeMB, invert = false, maxPages = 100, onProgress = () => {}) {
     if (file.size > maxSizeMB * 1024 * 1024) throw new Error(`Exceeds ${maxSizeMB} MB.`);
-    if (!window.pdfjsLib && window.pdfjsLibReady) await window.pdfjsLibReady;
-    if (!window.pdfjsLib) throw new Error('PDF support is unavailable because the PDF renderer could not be loaded.');
+    const pdfjsLib = await ensurePdfJs();
 
-    const loadingTask = window.pdfjsLib.getDocument({ data: await file.arrayBuffer() });
-    const pdf = await loadingTask.promise;
+    const loadingTask = pdfjsLib.getDocument({ data: await file.arrayBuffer() });
     try {
+      const pdf = await loadingTask.promise;
       if (pdf.numPages > maxPages) throw new Error(`PDF has ${pdf.numPages} pages; the limit is ${maxPages} pages per file. Increase the limit in Settings to continue.`);
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
         const page = await pdf.getPage(pageNumber);
@@ -98,9 +119,7 @@
           const viewport = page.getViewport({ scale: 1.5 });
           const width = Math.ceil(viewport.width);
           const height = Math.ceil(viewport.height);
-          if (!width || !height || width * height > 20_000_000) {
-            throw new Error(`PDF page ${pageNumber} is too large to safely process (maximum 20 megapixels per page).`);
-          }
+          U.assertImageDimensions(width, height, `PDF page ${pageNumber}`);
           canvas.width = width;
           canvas.height = height;
           onProgress({ pageNumber, totalPages: pdf.numPages });
@@ -130,14 +149,16 @@
     if (w) {
       try {
         const buffer = await sourceBlob.arrayBuffer();
-        const result = await runWorker('filters', { buffer, mime: sourceBlob.type, filters });
+        const result = await runWorker('filters', { buffer, mime: sourceBlob.type, filters }, [buffer]);
         if (result) return result;
       } catch (err) {
+        if (isDimensionError(err)) throw err;
         console.warn('Worker filter failed, falling back:', err);
       }
     }
     // Fallback: apply on main thread
     const img = await U.loadImageFromBlob(sourceBlob);
+    U.assertImageDimensions(img.naturalWidth, img.naturalHeight);
     const canvas = document.createElement('canvas');
     canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
     const ctx = canvas.getContext('2d');
@@ -167,13 +188,15 @@
     if (w) {
       try {
         const buffer = await blob.arrayBuffer();
-        const result = await runWorker('thumbnail', { buffer, mime: blob.type, maxDim });
+        const result = await runWorker('thumbnail', { buffer, mime: blob.type, maxDim }, [buffer]);
         if (result) return result;
       } catch (err) {
+        if (isDimensionError(err)) throw err;
         console.warn('Thumbnail worker failed, fallback.', err);
       }
     }
     const img = await U.loadImageFromBlob(blob);
+    U.assertImageDimensions(img.naturalWidth, img.naturalHeight);
     const ratio = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight, 1);
     const ww = Math.round(img.naturalWidth * ratio);
     const hh = Math.round(img.naturalHeight * ratio);
@@ -188,6 +211,7 @@
   async function transformBlob(sourceBlob, opts) {
     const { rotate = 0, flipH = false, flipV = false, crop = null } = opts || {};
     const img = await U.loadImageFromBlob(sourceBlob);
+    U.assertImageDimensions(img.naturalWidth, img.naturalHeight);
     let sw = img.naturalWidth, sh = img.naturalHeight;
     if (crop) { sw = crop.w; sh = crop.h; }
     const rotateRad = (rotate * Math.PI) / 180;
@@ -195,6 +219,7 @@
     const cos = Math.abs(Math.cos(rotateRad)), sin = Math.abs(Math.sin(rotateRad));
     rotCanvas.width = Math.round(sw * cos + sh * sin);
     rotCanvas.height = Math.round(sw * sin + sh * cos);
+    U.assertImageDimensions(rotCanvas.width, rotCanvas.height, 'Transformed image');
     const rctx = rotCanvas.getContext('2d');
     if (!rctx) throw new Error('Canvas is not supported by this browser.');
     rctx.translate(rotCanvas.width / 2, rotCanvas.height / 2);

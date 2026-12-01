@@ -1,14 +1,28 @@
 /* Web Worker: heavy image processing off the main thread */
 'use strict';
 
+const MAX_IMAGE_PIXELS = 20_000_000;
+const MAX_CANVAS_DIMENSION = 32_767;
+
 async function canvasToBlob(canvas, type = 'image/png') {
   return await canvas.convertToBlob({ type });
+}
+
+function assertImageDimensions(width, height) {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) {
+    throw new Error('Image has invalid dimensions.');
+  }
+  if (width > MAX_CANVAS_DIMENSION || height > MAX_CANVAS_DIMENSION ||
+    width * height > MAX_IMAGE_PIXELS) {
+    throw new Error('Image exceeds the safe canvas limit (20 megapixels maximum).');
+  }
 }
 
 async function processMonochrome(buffer, mime, invert = false) {
   const blob = new Blob([buffer], { type: mime });
   const bmp = await createImageBitmap(blob);
   try {
+    assertImageDimensions(bmp.width, bmp.height);
     const canvas = new OffscreenCanvas(bmp.width, bmp.height);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas is not supported by this browser.');
@@ -36,6 +50,7 @@ async function processFilters(buffer, mime, filters) {
   const blob = new Blob([buffer], { type: mime });
   const bmp = await createImageBitmap(blob);
   try {
+    assertImageDimensions(bmp.width, bmp.height);
     const canvas = new OffscreenCanvas(bmp.width, bmp.height);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas is not supported by this browser.');
@@ -62,6 +77,7 @@ async function processThumbnail(buffer, mime, maxDim) {
   const blob = new Blob([buffer], { type: mime });
   const bmp = await createImageBitmap(blob);
   try {
+    assertImageDimensions(bmp.width, bmp.height);
     const ratio = Math.min(maxDim / bmp.width, maxDim / bmp.height, 1);
     const w = Math.round(bmp.width * ratio);
     const h = Math.round(bmp.height * ratio);

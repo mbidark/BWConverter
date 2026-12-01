@@ -1,7 +1,6 @@
 (() => {
   'use strict';
   const GRID_SIZE = 16;
-  const MAX_OUTPUT_PIXELS = 20_000_000;
   const TRIANGLE_OVERLAP = 0.75;
 
   function distance(a, b) {
@@ -100,7 +99,7 @@
     const points = normalizedPoints.map((point) => ({ x: point.x * source.width, y: point.y * source.height }));
     const width = Math.max(1, Math.round((distance(points[0], points[1]) + distance(points[3], points[2])) / 2));
     const height = Math.max(1, Math.round((distance(points[0], points[3]) + distance(points[1], points[2])) / 2));
-    if (width * height > MAX_OUTPUT_PIXELS) throw new Error('Perspective crop exceeds the 20 megapixel safety limit.');
+    U.assertImageDimensions(width, height, 'Perspective crop');
 
     const output = document.createElement('canvas');
     output.width = width;

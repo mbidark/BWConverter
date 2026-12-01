@@ -12,6 +12,8 @@
   };
   const listeners = [];
   let bulkActionBusy = false;
+  let singleExportBusy = false;
+  const MAX_ZIP_EXPORT_BYTES = 128 * 1024 * 1024;
   const galleryEmpty = document.getElementById('galleryEmpty');
   const homeEmpty = document.getElementById('empty');
 
@@ -165,7 +167,7 @@
 
   function updateBulkBar() {
     const count = `${state.selected.size} selected`;
-    const actionsDisabled = state.selected.size === 0 || bulkActionBusy || (window.MbiApp?.isBusy?.() || false);
+    const actionsDisabled = state.selected.size === 0 || bulkActionBusy || singleExportBusy || (window.MbiApp?.isBusy?.() || false);
     [
       {
         bar: 'bulkActions', button: 'selectModeBtn', count: 'bulkCount', selectAll: 'selectAllBtn',
@@ -186,7 +188,7 @@
       const selectAll = document.getElementById(ids.selectAll);
       const allItems = ids.visibleOnly ? state.filtered : state.items;
       const allSelected = allItems.length > 0 && allItems.every((item) => state.selected.has(item.id));
-      selectAll.disabled = allItems.length === 0 || allSelected || bulkActionBusy;
+      selectAll.disabled = allItems.length === 0 || allSelected || bulkActionBusy || singleExportBusy;
       selectAll.textContent = allSelected ? 'All selected' : 'Select all';
       document.getElementById(ids.invert).disabled = actionsDisabled;
       document.getElementById(ids.zip).disabled = actionsDisabled || typeof JSZip === 'undefined';
@@ -245,11 +247,21 @@
   }
 
   async function downloadItem(id, format = 'png') {
+    if (bulkActionBusy || singleExportBusy) {
+      window.MbiUI.toast('Wait until the current export finishes.', true);
+      return;
+    }
+    if (window.MbiApp.isBusy()) {
+      window.MbiUI.toast('Wait until the current operation finishes before downloading images.', true);
+      return;
+    }
     const item = state.items.find((image) => image.id === id);
     if (!item) {
       window.MbiUI.toast('That image is no longer available.', true);
       return;
     }
+    singleExportBusy = true;
+    updateBulkBar();
     try {
       const download = await getDownload(item);
       if (format === 'pdf') {
@@ -264,12 +276,15 @@
     } catch (err) {
       console.error(`Could not download image ${item.filename}:`, err);
       window.MbiUI.toast(`Download failed: ${err.message}`, true);
+    } finally {
+      singleExportBusy = false;
+      updateBulkBar();
     }
   }
 
   async function bulkDelete() {
     if (!state.selected.size) return;
-    if (bulkActionBusy) {
+    if (bulkActionBusy || singleExportBusy) {
       window.MbiUI.toast('Wait until the current selected-image operation finishes.', true);
       return;
     }
@@ -311,7 +326,10 @@
       window.MbiUI.toast('Select one or more images before downloading a ZIP.', true);
       return;
     }
-    if (bulkActionBusy) return;
+    if (bulkActionBusy || singleExportBusy) {
+      window.MbiUI.toast('Wait until the current export finishes.', true);
+      return;
+    }
     if (window.MbiApp.isBusy()) {
       window.MbiUI.toast('Wait until the current operation finishes before building a ZIP.', true);
       return;
@@ -321,11 +339,21 @@
     updateBulkBar();
     window.MbiUI.showLoading('Building ZIP…');
     try {
+      const selectedItems = [...state.selected]
+        .map((id) => state.items.find((item) => item.id === id))
+        .filter(Boolean);
+      const totalBytes = selectedItems.reduce((sum, item) => sum + (item.blob?.size || 0), 0);
+      if (totalBytes > MAX_ZIP_EXPORT_BYTES) {
+        throw new Error('Selected files exceed the 128 MB ZIP export limit. Select fewer images and try again.');
+      }
       const zip = new JSZip();
-      for (const id of [...state.selected]) {
-        const item = state.items.find((it) => it.id === id);
-        if (!item) continue;
+      let outputBytes = 0;
+      for (const item of selectedItems) {
         const download = await getDownload(item);
+        outputBytes += download.blob.size;
+        if (outputBytes > MAX_ZIP_EXPORT_BYTES) {
+          throw new Error('Generated files exceed the 128 MB ZIP export limit. Select fewer images and try again.');
+        }
         zip.file(download.filename, download.blob);
       }
       const blob = await zip.generateAsync({ type: 'blob' });
@@ -343,7 +371,10 @@
       window.MbiUI.toast('Select one or more images before downloading a PDF.', true);
       return;
     }
-    if (bulkActionBusy) return;
+    if (bulkActionBusy || singleExportBusy) {
+      window.MbiUI.toast('Wait until the current export finishes.', true);
+      return;
+    }
     if (window.MbiApp.isBusy()) {
       window.MbiUI.toast('Wait until the current operation finishes before building a PDF.', true);
       return;
@@ -409,6 +440,7 @@
     setSort(s) { state.sort = s; render(); },
     toggleLiveInvert,
     isLiveInverted: (id) => state.liveInverted.has(id),
+    isBusy: () => bulkActionBusy || singleExportBusy,
     getDownload,
     onUpdate(fn) { listeners.push(fn); },
   };

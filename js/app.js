@@ -2,7 +2,6 @@
   'use strict';
 
   const state = {
-    nextId: 1,
     busy: false,
     settings: { maxFiles: 20, maxPdfPages: 100, maxSizeMB: 25, theme: 'auto', layout: 'grid', thumbSize: 300, invertOutput: false },
     objectUrls: new Map(),
@@ -10,11 +9,37 @@
 
   const el = (id) => document.getElementById(id);
 
+  function createImageId() {
+    const values = new Uint32Array(2);
+    if (window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(values);
+      return (values[0] & 0x1fffff) * 0x100000000 + values[1];
+    }
+    return Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
+  }
+
   function loadSettings() {
+    let saved = {};
     try {
-      const saved = localStorage.getItem('mbi-dark-settings');
-      if (saved) Object.assign(state.settings, JSON.parse(saved));
-    } catch { /* ignore */ }
+      const stored = localStorage.getItem('mbi-dark-settings');
+      const parsed = stored ? JSON.parse(stored) : {};
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) saved = parsed;
+    } catch (err) {
+      console.warn('Could not read saved settings; using defaults.', err);
+    }
+    const integerSetting = (key, min, max, fallback) => {
+      const value = saved[key];
+      return Number.isInteger(value) ? U.clamp(value, min, max) : fallback;
+    };
+    state.settings = {
+      maxFiles: integerSetting('maxFiles', 1, 200, 20),
+      maxPdfPages: integerSetting('maxPdfPages', 1, 500, 100),
+      maxSizeMB: integerSetting('maxSizeMB', 1, 100, 25),
+      theme: ['auto', 'light', 'dark'].includes(saved.theme) ? saved.theme : 'auto',
+      layout: ['grid', 'list'].includes(saved.layout) ? saved.layout : 'grid',
+      thumbSize: [200, 300, 400].includes(saved.thumbSize) ? saved.thumbSize : 300,
+      invertOutput: saved.invertOutput === true,
+    };
     el('maxFilesInput').value = state.settings.maxFiles;
     el('maxPdfPagesInput').value = state.settings.maxPdfPages;
     el('maxSizeInput').value = state.settings.maxSizeMB;
@@ -111,6 +136,10 @@
 
   async function handleFiles(fileList) {
     if (state.busy) return;
+    if (window.MbiGallery.isBusy()) {
+      window.MbiUI.toast('Wait until the current selected-image operation finishes before importing files.', true);
+      return;
+    }
     const selectedFiles = Array.from(fileList || []);
     const files = selectedFiles.filter((file) => file.type.startsWith('image/') || file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
     if (selectedFiles.length > files.length) window.MbiUI.toast(`${selectedFiles.length - files.length} unsupported file(s) skipped.`, true);
@@ -149,7 +178,7 @@
           const filename = U.uniqueName(base, window.MbiGallery.getItems().map((i) => i.filename));
           const thumbRes = await window.MbiProcessor.generateThumbnail(result.blob, state.settings.thumbSize);
           const record = {
-            id: state.nextId++,
+            id: createImageId(),
             originalName: result.pageNumber ? `${file.name} — page ${result.pageNumber}` : file.name,
             filename,
             blob: result.blob,
@@ -199,6 +228,10 @@
   async function deleteItem(id) {
     if (state.busy) {
       window.MbiUI.toast('Wait until the current operation finishes before deleting images.', true);
+      return false;
+    }
+    if (window.MbiGallery.isBusy()) {
+      window.MbiUI.toast('Wait until the current selected-image operation finishes before deleting images.', true);
       return false;
     }
     try {
@@ -354,7 +387,6 @@
         height: r.height,
         createdAt: r.createdAt || Date.now(),
       }));
-      state.nextId = items.reduce((m, i) => Math.max(m, i.id), 0) + 1;
       window.MbiGallery.setItems(items);
       refreshDbStats();
       window.MbiUI.setPillStatus('ok', 'Ready');
@@ -379,13 +411,13 @@
       }).catch(() => {});
     }
 
-    console.log('%c MBI Dark · Image Lab ', 'background:#111;color:#fff;font-weight:bold;padding:3px 8px;border-radius:4px;', 'v4.5.2');
+    console.log('%c MBI Dark · Image Lab ', 'background:#111;color:#fff;font-weight:bold;padding:3px 8px;border-radius:4px;', 'v4.5.3');
   }
 
   // Expose for other modules
   window.MbiApp = {
     deleteItem,
-    getNextId: () => state.nextId++,
+    getNextId: createImageId,
     isBusy: () => state.busy,
   };
 

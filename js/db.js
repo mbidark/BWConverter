@@ -10,6 +10,7 @@
     dbPromise = new Promise((resolve, reject) => {
       if (!('indexedDB' in window)) return reject(new Error('IndexedDB unsupported.'));
       const req = indexedDB.open(DB_NAME, DB_VERSION);
+      let settled = false;
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains(STORE)) {
@@ -21,8 +22,32 @@
           if (store.indexNames.contains('favorite')) store.deleteIndex('favorite');
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (settled) {
+          db.close();
+          return;
+        }
+        settled = true;
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        resolve(db);
+      };
+      req.onerror = () => {
+        if (settled) return;
+        settled = true;
+        reject(req.error || new Error('Could not open IndexedDB.'));
+      };
+      req.onblocked = () => {
+        if (settled) return;
+        settled = true;
+        reject(new Error('Database upgrade is blocked by another tab. Close other tabs and retry.'));
+      };
+    }).catch((err) => {
+      dbPromise = null;
+      throw err;
     });
     return dbPromise;
   }
@@ -31,7 +56,7 @@
 
   const wrap = (req) => new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
 
-  async function putImage(record) { return wrap((await tx('readwrite')).put(record)); }
+  async function putImage(record) { return wrap((await tx('readwrite')).add(record)); }
   async function getImage(id) { return wrap((await tx()).get(id)); }
   async function getAllImages() {
     const list = await wrap((await tx()).getAll());

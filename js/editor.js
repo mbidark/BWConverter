@@ -12,6 +12,8 @@
     cropDraft: null,
     cropDrag: null,
     zoom: 1,
+    previewValid: false,
+    saving: false,
   };
   let closeTimer = null;
   const MIN_ZOOM = 0.5;
@@ -58,6 +60,7 @@
     state.cropDraft = null;
     state.cropDrag = null;
     state.zoom = 1;
+    state.previewValid = false;
     state.history = [];
     state.historyIndex = -1;
     state.activeTab = 'filters';
@@ -570,6 +573,7 @@
       const sw = img.naturalWidth, sh = img.naturalHeight;
       const nw = Math.round(sw * cos + sh * sin);
       const nh = Math.round(sw * sin + sh * cos);
+      U.assertImageDimensions(nw, nh, 'Edited image');
 
       const transformed = document.createElement('canvas');
       transformed.width = nw;
@@ -595,8 +599,12 @@
       ctx.drawImage(processed, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
       applySharpen(ctx, cropWidth, cropHeight, sharpness);
       updateCanvasViewport(true);
+      state.previewValid = true;
+      el('editorSave').disabled = state.cropMode || state.saving;
       return true;
     } catch (err) {
+      state.previewValid = false;
+      el('editorSave').disabled = true;
       console.error('Editor preview failed:', err);
       window.MbiUI.toast(`Preview failed: ${err.message}`, true);
       return false;
@@ -662,7 +670,7 @@
     updateStageActions();
     pushHistory();
     renderPanel();
-    redraw();
+    if (!redraw()) return;
     window.MbiUI.toast(state.item.originalBlob
       ? 'Restored the original color image.'
       : 'Original color data is unavailable for this older image; re-import it to restore color.',
@@ -670,14 +678,24 @@
   }
 
   async function saveAsNew() {
+    if (state.saving) return;
     if (state.cropMode) {
       window.MbiUI.toast('Apply or cancel the crop before saving.', true);
       return;
     }
+    if (!state.previewValid) {
+      window.MbiUI.toast('The current preview is invalid. Adjust the image before saving.', true);
+      return;
+    }
+    const item = state.item;
+    const canvas = el('editorCanvas');
+    const width = canvas.width;
+    const height = canvas.height;
+    state.saving = true;
+    el('editorSave').disabled = true;
     try {
-      const canvas = el('editorCanvas');
       const blob = await new Promise((res, rej) => canvas.toBlob((result) => result ? res(result) : rej(new Error('PNG export failed.')), 'image/png'));
-      const originalName = state.item.filename.replace(/\.png$/i, '');
+      const originalName = item.filename.replace(/\.png$/i, '');
       const filename = U.uniqueName(`${originalName}_edited`, window.MbiGallery.getItems().map((i) => i.filename));
       const thumbRes = await window.MbiProcessor.generateThumbnail(blob, 300);
       const record = {
@@ -685,20 +703,23 @@
         originalName: filename,
         filename,
         blob,
-        originalBlob: state.item.originalBlob,
+        originalBlob: item.originalBlob,
         thumbBlob: thumbRes.blob,
         size: blob.size,
-        width: canvas.width,
-        height: canvas.height,
+        width,
+        height,
         createdAt: Date.now(),
       };
       await window.MbiDB.putImage(record);
       window.MbiGallery.addItem(record);
       window.MbiUI.toast('Saved edited image.');
-      close();
+      if (state.item === item) close();
     } catch (err) {
       console.error('Could not save edited image:', err);
       window.MbiUI.toast(`Could not save edited image: ${err.message}`, true);
+    } finally {
+      state.saving = false;
+      if (state.previewValid && !state.cropMode) el('editorSave').disabled = false;
     }
   }
 
