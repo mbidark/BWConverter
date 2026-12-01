@@ -177,15 +177,21 @@
 .editor-tab:hover { color: var(--text); background: var(--surface-2); }
 .editor-tab.active { color: var(--text); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--text); }
 .editor-tab-body { flex: 1; overflow-y: auto; padding: 16px; }
-.editor-stage { flex: 1; display: grid; place-items: center; min-width: 0; min-height: 0; padding: 20px; background: var(--surface-2); position: relative; overflow: auto; isolation: isolate; }
-.editor-stage canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; max-height: min(100%, calc(100dvh - 110px)); object-fit: contain; box-shadow: var(--shadow-lg); background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0; }
-.editor-crop-overlay { position: absolute; z-index: 3; cursor: crosshair; touch-action: none; }
+.editor-stage { flex: 1; min-width: 0; min-height: 0; background: var(--surface-2); position: relative; overflow: hidden; isolation: isolate; }
+.editor-canvas-viewport { position: absolute; inset: 0; display: flex; overflow: auto; padding: 56px 20px 20px; box-sizing: border-box; }
+.editor-canvas-wrap { position: relative; flex: 0 0 auto; margin: auto; line-height: 0; }
+.editor-stage canvas { display: block; width: 100%; height: 100%; box-shadow: var(--shadow-lg); background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0; }
+.editor-stage-actions { position: absolute; z-index: 4; inset: 10px 12px auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; }
+.editor-stage-actions > * { pointer-events: auto; }
+.editor-zoom-controls { display: flex; align-items: center; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-elevated); box-shadow: var(--shadow-sm); }
+.editor-zoom-controls output { min-width: 42px; text-align: center; color: var(--text); font: 600 11px var(--font-mono); }
+.editor-crop-overlay { position: absolute; inset: 0; z-index: 3; cursor: crosshair; touch-action: none; }
 .editor-crop-overlay[hidden] { display: none; }
 .editor-crop-svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: none; }
 .editor-crop-shade { fill: rgba(0, 0, 0, .5); pointer-events: none; }
 .editor-crop-polygon { fill: rgba(255, 255, 255, .01); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: move; }
 .crop-handle { fill: #fff; stroke: #111; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: move; }
-.editor-loading { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,0.4); backdrop-filter: blur(2px); }
+.editor-loading { position: absolute; z-index: 6; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,0.4); backdrop-filter: blur(2px); }
 .editor-loading .icon { width: 32px; height: 32px; stroke: #fff; }
 .editor-loading[hidden] { display: none; }
 

@@ -1,7 +1,8 @@
 (() => {
   'use strict';
-  const GRID_SIZE = 24;
+  const GRID_SIZE = 16;
   const MAX_OUTPUT_PIXELS = 20_000_000;
+  const TRIANGLE_OVERLAP = 0.75;
 
   function distance(a, b) {
     return Math.hypot(b.x - a.x, b.y - a.y);
@@ -55,29 +56,41 @@
 
   function drawTriangle(context, source, sourcePoints, targetPoints) {
     const [p1, p2, p3] = sourcePoints;
-    const [q1, q2, q3] = targetPoints;
     const determinant = p1.x * (p2.y - p3.y) + p2.x * (p3.y - p1.y) + p3.x * (p1.y - p2.y);
     if (Math.abs(determinant) < 1e-9) return;
 
-    const a = (q1.x * (p2.y - p3.y) + q2.x * (p3.y - p1.y) + q3.x * (p1.y - p2.y)) / determinant;
-    const c = (q1.x * (p3.x - p2.x) + q2.x * (p1.x - p3.x) + q3.x * (p2.x - p1.x)) / determinant;
-    const e = (q1.x * (p2.x * p3.y - p3.x * p2.y) +
-      q2.x * (p3.x * p1.y - p1.x * p3.y) +
-      q3.x * (p1.x * p2.y - p2.x * p1.y)) / determinant;
-    const b = (q1.y * (p2.y - p3.y) + q2.y * (p3.y - p1.y) + q3.y * (p1.y - p2.y)) / determinant;
-    const d = (q1.y * (p3.x - p2.x) + q2.y * (p1.x - p3.x) + q3.y * (p2.x - p1.x)) / determinant;
-    const f = (q1.y * (p2.x * p3.y - p3.x * p2.y) +
-      q2.y * (p3.x * p1.y - p1.x * p3.y) +
-      q3.y * (p1.x * p2.y - p2.x * p1.y)) / determinant;
+    const center = targetPoints.reduce((sum, point) => ({ x: sum.x + point.x / 3, y: sum.y + point.y / 3 }), { x: 0, y: 0 });
+    const expandedTargets = targetPoints.map((point) => {
+      const dx = point.x - center.x, dy = point.y - center.y;
+      const length = Math.hypot(dx, dy) || 1;
+      return {
+        x: point.x + dx / length * TRIANGLE_OVERLAP,
+        y: point.y + dy / length * TRIANGLE_OVERLAP,
+      };
+    });
+    const [target1, target2, target3] = targetPoints;
+    const [clip1, clip2, clip3] = expandedTargets;
+    const adjusted = ([
+      (target1.x * (p2.y - p3.y) + target2.x * (p3.y - p1.y) + target3.x * (p1.y - p2.y)) / determinant,
+      (target1.y * (p2.y - p3.y) + target2.y * (p3.y - p1.y) + target3.y * (p1.y - p2.y)) / determinant,
+      (target1.x * (p3.x - p2.x) + target2.x * (p1.x - p3.x) + target3.x * (p2.x - p1.x)) / determinant,
+      (target1.y * (p3.x - p2.x) + target2.y * (p1.x - p3.x) + target3.y * (p2.x - p1.x)) / determinant,
+      (target1.x * (p2.x * p3.y - p3.x * p2.y) +
+        target2.x * (p3.x * p1.y - p1.x * p3.y) +
+        target3.x * (p1.x * p2.y - p2.x * p1.y)) / determinant,
+      (target1.y * (p2.x * p3.y - p3.x * p2.y) +
+        target2.y * (p3.x * p1.y - p1.x * p3.y) +
+        target3.y * (p1.x * p2.y - p2.x * p1.y)) / determinant,
+    ]);
 
     context.save();
     context.beginPath();
-    context.moveTo(q1.x, q1.y);
-    context.lineTo(q2.x, q2.y);
-    context.lineTo(q3.x, q3.y);
+    context.moveTo(clip1.x, clip1.y);
+    context.lineTo(clip2.x, clip2.y);
+    context.lineTo(clip3.x, clip3.y);
     context.closePath();
     context.clip();
-    context.setTransform(a, b, c, d, e, f);
+    context.setTransform(...adjusted);
     context.drawImage(source, 0, 0);
     context.restore();
   }

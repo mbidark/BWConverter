@@ -11,8 +11,11 @@
     cropMode: false,
     cropDraft: null,
     cropDrag: null,
+    zoom: 1,
   };
   let closeTimer = null;
+  const MIN_ZOOM = 0.5;
+  const MAX_ZOOM = 4;
 
   const el = (id) => document.getElementById(id);
 
@@ -54,6 +57,7 @@
     state.cropMode = false;
     state.cropDraft = null;
     state.cropDrag = null;
+    state.zoom = 1;
     state.history = [];
     state.historyIndex = -1;
     state.activeTab = 'filters';
@@ -260,6 +264,7 @@
       state.cropDraft = null;
       state.pendingTransform = { rotate: 0, flipH: false, flipV: false, crop: null, perspective: null };
       el('editorSave').disabled = false;
+      updateStageActions();
       pushHistory();
       renderPanel();
       redraw();
@@ -308,7 +313,9 @@
   }
 
   function startCrop() {
+    if (state.cropMode) return;
     state.cropMode = true;
+    state.activeTab = 'transform';
     if (state.pendingTransform.perspective) {
       state.cropDraft = state.pendingTransform.perspective.map((point) => ({ ...point }));
     } else {
@@ -321,6 +328,7 @@
       ];
     }
     el('editorSave').disabled = true;
+    updateStageActions();
     renderPanel();
     redraw();
   }
@@ -341,12 +349,14 @@
       state.pendingTransform.crop = previousCrop;
       state.cropMode = true;
       el('editorSave').disabled = true;
+      updateStageActions();
       renderPanel();
       redraw();
       return;
     }
     state.cropDraft = null;
     el('editorSave').disabled = false;
+    updateStageActions();
     pushHistory();
     renderPanel();
   }
@@ -356,6 +366,7 @@
     state.cropDraft = null;
     state.cropDrag = null;
     el('editorSave').disabled = false;
+    updateStageActions();
     renderPanel();
     redraw();
   }
@@ -367,9 +378,58 @@
     state.pendingTransform.crop = null;
     state.pendingTransform.perspective = null;
     el('editorSave').disabled = false;
+    updateStageActions();
     pushHistory();
     renderPanel();
     redraw();
+  }
+
+  function updateStageActions() {
+    const cropButton = el('editorQuickCrop');
+    cropButton.disabled = state.cropMode || !state.originalImg;
+    cropButton.title = state.cropMode ? 'Finish or cancel the current crop' : 'Start perspective crop';
+    const cropLabel = state.cropMode ? 'Cropping…' : 'Crop';
+    if (cropButton.dataset.label !== cropLabel) {
+      cropButton.innerHTML = `<svg class="icon"><use href="#i-crop"/></svg> ${cropLabel}`;
+      cropButton.dataset.label = cropLabel;
+    }
+    el('editorZoomOut').disabled = state.zoom <= MIN_ZOOM;
+    el('editorZoomIn').disabled = state.zoom >= MAX_ZOOM;
+    el('editorZoomLevel').textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+
+  function updateCanvasViewport(preserveCenter = false) {
+    const canvas = el('editorCanvas');
+    const viewport = el('editorCanvasViewport');
+    if (!canvas.width || !canvas.height || !viewport.clientWidth || !viewport.clientHeight) return;
+
+    const centerX = preserveCenter
+      ? (viewport.scrollLeft + viewport.clientWidth / 2) / Math.max(1, viewport.scrollWidth)
+      : 0.5;
+    const centerY = preserveCenter
+      ? (viewport.scrollTop + viewport.clientHeight / 2) / Math.max(1, viewport.scrollHeight)
+      : 0.5;
+    const padding = getComputedStyle(viewport);
+    const availableWidth = Math.max(1, viewport.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight));
+    const availableHeight = Math.max(1, viewport.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom));
+    const fitScale = Math.min(availableWidth / canvas.width, availableHeight / canvas.height, 1);
+    const width = Math.max(1, Math.round(canvas.width * fitScale * state.zoom));
+    const height = Math.max(1, Math.round(width * canvas.height / canvas.width));
+    const wrap = el('editorCanvasWrap');
+    wrap.style.width = `${width}px`;
+    wrap.style.height = `${height}px`;
+    updateCropOverlay();
+    updateStageActions();
+
+    if (preserveCenter) {
+      viewport.scrollLeft = centerX * viewport.scrollWidth - viewport.clientWidth / 2;
+      viewport.scrollTop = centerY * viewport.scrollHeight - viewport.clientHeight / 2;
+    }
+  }
+
+  function setZoom(zoom) {
+    state.zoom = U.clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+    updateCanvasViewport(true);
   }
 
   function updateCropOverlay() {
@@ -378,19 +438,19 @@
       overlay.hidden = true;
       return;
     }
-    const stage = el('editorStage').getBoundingClientRect();
     const canvas = el('editorCanvas').getBoundingClientRect();
-    overlay.style.left = `${canvas.left - stage.left}px`;
-    overlay.style.top = `${canvas.top - stage.top}px`;
-    overlay.style.width = `${canvas.width}px`;
-    overlay.style.height = `${canvas.height}px`;
-    const polygonPoints = state.cropDraft.map((point) => `${point.x * 1000},${point.y * 1000}`).join(' ');
+    const viewHeight = 1000 * el('editorCanvas').height / el('editorCanvas').width;
+    el('editorCropSvg').setAttribute('viewBox', `0 0 1000 ${viewHeight}`);
+    el('editorCropMaskBackground').setAttribute('height', viewHeight);
+    el('editorCropShade').setAttribute('height', viewHeight);
+    const polygonPoints = state.cropDraft.map((point) => `${point.x * 1000},${point.y * viewHeight}`).join(' ');
     el('editorCropPolygon').setAttribute('points', polygonPoints);
     el('editorCropMask').setAttribute('points', polygonPoints);
     state.cropDraft.forEach((point, index) => {
       const handle = el(`editorCropCorner${index}`);
       handle.setAttribute('cx', point.x * 1000);
-      handle.setAttribute('cy', point.y * 1000);
+      handle.setAttribute('cy', point.y * viewHeight);
+      handle.setAttribute('r', 12 * 1000 / Math.max(1, canvas.width));
     });
     overlay.hidden = false;
   }
@@ -408,8 +468,8 @@
   function cropPoint(event) {
     const rect = el('editorCanvas').getBoundingClientRect();
     return {
-      x: U.clamp((event.clientX - rect.left) / rect.width, 0, 1),
-      y: U.clamp((event.clientY - rect.top) / rect.height, 0, 1),
+      x: U.clamp((event.clientX - rect.left) / Math.max(1, rect.width), 0, 1),
+      y: U.clamp((event.clientY - rect.top) / Math.max(1, rect.height), 0, 1),
     };
   }
 
@@ -534,7 +594,7 @@
       ctx.clearRect(0, 0, cropWidth, cropHeight);
       ctx.drawImage(processed, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
       applySharpen(ctx, cropWidth, cropHeight, sharpness);
-      updateCropOverlay();
+      updateCanvasViewport(true);
       return true;
     } catch (err) {
       console.error('Editor preview failed:', err);
@@ -568,7 +628,9 @@
     state.pendingTransform = snap.transform;
     state.cropMode = false;
     state.cropDraft = null;
+    state.cropDrag = null;
     el('editorSave').disabled = false;
+    updateStageActions();
     updateHistoryButtons();
     renderPanel();
     redraw();
@@ -582,7 +644,9 @@
     state.pendingTransform = snap.transform;
     state.cropMode = false;
     state.cropDraft = null;
+    state.cropDrag = null;
     el('editorSave').disabled = false;
+    updateStageActions();
     updateHistoryButtons();
     renderPanel();
     redraw();
@@ -595,6 +659,7 @@
     state.cropDraft = null;
     state.cropDrag = null;
     el('editorSave').disabled = false;
+    updateStageActions();
     pushHistory();
     renderPanel();
     redraw();
@@ -645,13 +710,20 @@
     el('editorRedo').addEventListener('click', redo);
     el('editorRestore').addEventListener('click', restoreOriginal);
     el('editorSave').addEventListener('click', saveAsNew);
+    el('editorQuickCrop').addEventListener('click', () => {
+      setActiveTab('transform');
+      startCrop();
+    });
+    el('editorZoomOut').addEventListener('click', () => setZoom(state.zoom / 1.25));
+    el('editorZoomIn').addEventListener('click', () => setZoom(state.zoom * 1.25));
+    el('editorZoomFit').addEventListener('click', () => setZoom(1));
     const cropOverlay = el('editorCropOverlay');
     cropOverlay.addEventListener('pointerdown', startCropDrag);
     cropOverlay.addEventListener('pointermove', moveCropDrag);
     cropOverlay.addEventListener('pointerup', stopCropDrag);
     cropOverlay.addEventListener('pointercancel', stopCropDrag);
     cropOverlay.addEventListener('lostpointercapture', stopCropDrag);
-    window.addEventListener('resize', updateCropOverlay);
+    window.addEventListener('resize', () => updateCanvasViewport(true));
   }
 
   window.MbiEditor = { open, close, bind, undo, redo, restoreOriginal };

@@ -87,7 +87,7 @@
 
       <div class="sidebar-footer">
         <span class="local-tag"><span class="dot"></span>IndexedDB</span>
-        <span class="version">v4.5.1</span>
+        <span class="version">v4.5.2</span>
       </div>
     </aside>
 
@@ -283,7 +283,7 @@
             <div class="settings-card-head"><svg class="icon"><use href="#i-info"/></svg><h3>About</h3></div>
             <p class="settings-desc" style="margin:0 0 10px">MBI Dark Image Lab — a fully client-side image editor. Nothing leaves your device.</p>
             <p class="settings-desc" style="margin:0 0 10px">Images are stored in IndexedDB and persist across refreshes.</p>
-            <p class="settings-desc" style="margin:0">Version 4.5.1 · Vanilla JS · Web Worker powered · PDF.js 6.5.438</p>
+            <p class="settings-desc" style="margin:0">Version 4.5.2 · Vanilla JS · Web Worker powered · PDF.js 6.5.438</p>
           </div>
         </div>
       </section>
@@ -344,22 +344,41 @@
           </div>
         </aside>
         <div class="editor-stage" id="editorStage">
-          <canvas id="editorCanvas"></canvas>
-          <div class="editor-crop-overlay" id="editorCropOverlay" hidden>
-            <svg class="editor-crop-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" role="application" aria-label="Perspective crop: drag the corner handles to align the image">
-              <defs>
-                <mask id="cropOutsideMask" maskUnits="userSpaceOnUse">
-                  <rect width="1000" height="1000" fill="#fff"/>
-                  <polygon id="editorCropMask" points="60,60 940,60 940,940 60,940" fill="#000"/>
-                </mask>
-              </defs>
-              <rect class="editor-crop-shade" width="1000" height="1000" mask="url(#cropOutsideMask)"/>
-              <polygon id="editorCropPolygon" class="editor-crop-polygon" points="60,60 940,60 940,940 60,940"/>
-              <circle id="editorCropCorner0" class="crop-handle" data-corner="0" cx="60" cy="60" r="10" aria-label="Top-left crop corner"/>
-              <circle id="editorCropCorner1" class="crop-handle" data-corner="1" cx="940" cy="60" r="10" aria-label="Top-right crop corner"/>
-              <circle id="editorCropCorner2" class="crop-handle" data-corner="2" cx="940" cy="940" r="10" aria-label="Bottom-right crop corner"/>
-              <circle id="editorCropCorner3" class="crop-handle" data-corner="3" cx="60" cy="940" r="10" aria-label="Bottom-left crop corner"/>
-            </svg>
+          <div class="editor-canvas-viewport" id="editorCanvasViewport">
+            <div class="editor-canvas-wrap" id="editorCanvasWrap">
+              <canvas id="editorCanvas"></canvas>
+              <div class="editor-crop-overlay" id="editorCropOverlay" hidden>
+                <svg class="editor-crop-svg" id="editorCropSvg" viewBox="0 0 1000 1000" preserveAspectRatio="none" role="application" aria-label="Perspective crop: drag the corner handles to align the image">
+                <defs>
+                  <mask id="cropOutsideMask" maskUnits="userSpaceOnUse">
+                    <rect id="editorCropMaskBackground" width="1000" height="1000" fill="#fff"/>
+                    <polygon id="editorCropMask" points="60,60 940,60 940,940 60,940" fill="#000"/>
+                  </mask>
+                </defs>
+                <rect id="editorCropShade" class="editor-crop-shade" width="1000" height="1000" mask="url(#cropOutsideMask)"/>
+                <polygon id="editorCropPolygon" class="editor-crop-polygon" points="60,60 940,60 940,940 60,940"/>
+                <circle id="editorCropCorner0" class="crop-handle" data-corner="0" cx="60" cy="60" r="10" aria-label="Top-left crop corner"/>
+                <circle id="editorCropCorner1" class="crop-handle" data-corner="1" cx="940" cy="60" r="10" aria-label="Top-right crop corner"/>
+                <circle id="editorCropCorner2" class="crop-handle" data-corner="2" cx="940" cy="940" r="10" aria-label="Bottom-right crop corner"/>
+                <circle id="editorCropCorner3" class="crop-handle" data-corner="3" cx="60" cy="940" r="10" aria-label="Bottom-left crop corner"/>
+              </svg>
+              </div>
+            </div>
+          </div>
+          <div class="editor-stage-actions">
+            <button class="btn small primary" id="editorQuickCrop" type="button" title="Start perspective crop">
+              <svg class="icon"><use href="#i-crop"/></svg> Crop
+            </button>
+            <div class="editor-zoom-controls" role="group" aria-label="Image zoom controls">
+              <button class="icon-btn" id="editorZoomOut" type="button" aria-label="Zoom out" title="Zoom out">
+                <svg class="icon"><use href="#i-zoom-out"/></svg>
+              </button>
+              <output id="editorZoomLevel" aria-live="polite">100%</output>
+              <button class="icon-btn" id="editorZoomIn" type="button" aria-label="Zoom in" title="Zoom in">
+                <svg class="icon"><use href="#i-zoom-in"/></svg>
+              </button>
+              <button class="btn small" id="editorZoomFit" type="button" title="Fit image to editor">Fit</button>
+            </div>
           </div>
           <div class="editor-loading" id="editorLoading" hidden><svg class="icon spin"><use href="#i-spinner"/></svg></div>
         </div>
