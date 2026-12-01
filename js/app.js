@@ -88,7 +88,7 @@
     try {
       const count = await window.MbiDB.countImages();
       const all = await window.MbiDB.getAllImages();
-      const size = all.reduce((s, i) => s + (i.size || 0), 0);
+      const size = all.reduce((s, i) => s + (i.size || 0) + (i.originalBlob?.size || 0), 0);
       el('dbStatusBadge').textContent = 'Ready';
       el('dbStatusBadge').className = 'badge ok';
       el('dbStatusDesc').textContent = 'IndexedDB is available and working.';
@@ -153,6 +153,7 @@
             originalName: result.pageNumber ? `${file.name} — page ${result.pageNumber}` : file.name,
             filename,
             blob: result.blob,
+            originalBlob: result.originalBlob || (!isPdf ? file : undefined),
             thumbBlob: thumbRes.blob,
             size: result.blob.size,
             width: result.width,
@@ -346,6 +347,7 @@
         originalName: r.originalName || r.filename,
         filename: r.filename,
         blob: r.blob,
+        originalBlob: r.originalBlob,
         thumbBlob: r.thumbBlob || r.blob,
         size: r.size || (r.blob ? r.blob.size : 0),
         width: r.width,
@@ -377,7 +379,7 @@
       }).catch(() => {});
     }
 
-    console.log('%c MBI Dark · Image Lab ', 'background:#111;color:#fff;font-weight:bold;padding:3px 8px;border-radius:4px;', 'v4.5.0');
+    console.log('%c MBI Dark · Image Lab ', 'background:#111;color:#fff;font-weight:bold;padding:3px 8px;border-radius:4px;', 'v4.5.1');
   }
 
   // Expose for other modules

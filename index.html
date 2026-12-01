@@ -87,7 +87,7 @@
 
       <div class="sidebar-footer">
         <span class="local-tag"><span class="dot"></span>IndexedDB</span>
-        <span class="version">v4.5.0</span>
+        <span class="version">v4.5.1</span>
       </div>
     </aside>
 
@@ -283,7 +283,7 @@
             <div class="settings-card-head"><svg class="icon"><use href="#i-info"/></svg><h3>About</h3></div>
             <p class="settings-desc" style="margin:0 0 10px">MBI Dark Image Lab — a fully client-side image editor. Nothing leaves your device.</p>
             <p class="settings-desc" style="margin:0 0 10px">Images are stored in IndexedDB and persist across refreshes.</p>
-            <p class="settings-desc" style="margin:0">Version 4.5.0 · Vanilla JS · Web Worker powered · PDF.js 6.5.438</p>
+            <p class="settings-desc" style="margin:0">Version 4.5.1 · Vanilla JS · Web Worker powered · PDF.js 6.5.438</p>
           </div>
         </div>
       </section>
@@ -346,12 +346,20 @@
         <div class="editor-stage" id="editorStage">
           <canvas id="editorCanvas"></canvas>
           <div class="editor-crop-overlay" id="editorCropOverlay" hidden>
-            <div class="editor-crop-selection" id="editorCropSelection">
-              <span class="crop-handle nw" data-handle="nw"></span>
-              <span class="crop-handle ne" data-handle="ne"></span>
-              <span class="crop-handle sw" data-handle="sw"></span>
-              <span class="crop-handle se" data-handle="se"></span>
-            </div>
+            <svg class="editor-crop-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" role="application" aria-label="Perspective crop: drag the corner handles to align the image">
+              <defs>
+                <mask id="cropOutsideMask" maskUnits="userSpaceOnUse">
+                  <rect width="1000" height="1000" fill="#fff"/>
+                  <polygon id="editorCropMask" points="60,60 940,60 940,940 60,940" fill="#000"/>
+                </mask>
+              </defs>
+              <rect class="editor-crop-shade" width="1000" height="1000" mask="url(#cropOutsideMask)"/>
+              <polygon id="editorCropPolygon" class="editor-crop-polygon" points="60,60 940,60 940,940 60,940"/>
+              <circle id="editorCropCorner0" class="crop-handle" data-corner="0" cx="60" cy="60" r="10" aria-label="Top-left crop corner"/>
+              <circle id="editorCropCorner1" class="crop-handle" data-corner="1" cx="940" cy="60" r="10" aria-label="Top-right crop corner"/>
+              <circle id="editorCropCorner2" class="crop-handle" data-corner="2" cx="940" cy="940" r="10" aria-label="Bottom-right crop corner"/>
+              <circle id="editorCropCorner3" class="crop-handle" data-corner="3" cx="60" cy="940" r="10" aria-label="Bottom-left crop corner"/>
+            </svg>
           </div>
           <div class="editor-loading" id="editorLoading" hidden><svg class="icon spin"><use href="#i-spinner"/></svg></div>
         </div>
@@ -400,6 +408,7 @@
   <script src="js/ui.js"></script>
   <script src="js/pdf-export.js"></script>
   <script src="js/processor.js"></script>
+  <script src="js/perspective.js"></script>
   <script src="js/router.js"></script>
   <script src="js/gallery.js"></script>
   <script src="js/lightbox.js"></script>

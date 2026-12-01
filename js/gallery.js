@@ -156,7 +156,7 @@
     if (count) count.innerHTML = `<strong>${state.items.length}</strong> image${state.items.length === 1 ? '' : 's'} saved`;
     const stat = document.getElementById('statProcessed');
     if (stat) stat.textContent = state.items.length;
-    const size = state.items.reduce((s, i) => s + (i.size || 0), 0);
+    const size = state.items.reduce((s, i) => s + (i.size || 0) + (i.originalBlob?.size || 0), 0);
     const statS = document.getElementById('statStorage');
     if (statS) statS.textContent = U.formatBytes(size);
     const toggle = document.getElementById('viewToggle');

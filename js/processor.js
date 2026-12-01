@@ -113,7 +113,7 @@
             canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error(`Could not render PDF page ${pageNumber}.`)), 'image/png');
           });
           const result = await convertToMonochrome(pageBlob, maxSizeMB, invert);
-          yield { ...result, pageNumber };
+          yield { ...result, originalBlob: pageBlob, pageNumber };
         } finally {
           page.cleanup();
           canvas.width = 0;
