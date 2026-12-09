@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ffffff" id="metaThemeColor">
-  <meta name="description" content="MBI Dark Image Lab — professional browser-based image editor with persistent storage.">
+  <meta name="theme-color" content="#f5f5f7" id="metaThemeColor">
+  <meta name="description" content="Convert, edit, and save images privately in your browser. Install MBI Dark Image Lab for offline access.">
   <title>MBI Dark · Image Lab</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%23111111'/%3E%3Cpath d='M12 2a10 10 0 0 1 0 20V2z' fill='%23ffffff'/%3E%3Ccircle cx='12' cy='12' r='3' fill='none' stroke='%23ffffff' stroke-width='1.5'/%3E%3C/svg%3E">
   <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="assets/app-icon-192.png">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/layout.css">
   <link rel="stylesheet" href="css/components.css">
@@ -87,7 +88,7 @@
 
       <div class="sidebar-footer">
         <span class="local-tag"><span class="dot"></span>IndexedDB</span>
-        <span class="version">v4.5.4</span>
+        <span class="version">v4.6.0</span>
       </div>
     </aside>
 
@@ -104,6 +105,7 @@
         </div>
         <div class="topbar-right">
           <button class="icon-btn command-trigger" id="commandBtn" aria-label="Command palette (Ctrl or Command + K)" title="Open command palette (Ctrl/⌘+K)"><svg class="icon"><use href="#i-command"/></svg><span class="command-shortcut-hint" aria-hidden="true"><kbd id="commandModifierHint">Ctrl</kbd><kbd>K</kbd></span></button>
+          <button class="btn small install-app-btn" id="installAppBtn" type="button" hidden>Install app</button>
           <div class="status-pill" id="statusPill"><span class="status-dot"></span><span id="statusPillText">Ready</span></div>
           <button class="icon-btn" id="themeToggle" aria-label="Toggle theme" type="button"><svg class="icon" id="themeIcon"><use href="#i-moon"/></svg></button>
         </div>
@@ -280,10 +282,17 @@
           </div>
 
           <div class="settings-card">
+            <div class="settings-card-head"><svg class="icon"><use href="#i-download"/></svg><h3>Install app</h3></div>
+            <p class="settings-desc install-help" id="installHelp">Install for quick access and offline use. Your images stay on this device.</p>
+            <button class="btn primary" id="settingsInstallBtn" type="button" hidden>Install MBI Dark</button>
+            <p class="settings-desc install-instructions" id="installInstructions">On iPhone or iPad, tap Share, then choose “Add to Home Screen”. On desktop, use your browser’s Install option in the address bar or menu.</p>
+          </div>
+
+          <div class="settings-card">
             <div class="settings-card-head"><svg class="icon"><use href="#i-info"/></svg><h3>About</h3></div>
             <p class="settings-desc" style="margin:0 0 10px">MBI Dark Image Lab — a fully client-side image editor. Nothing leaves your device.</p>
-            <p class="settings-desc" style="margin:0 0 10px">Images are stored in IndexedDB and persist across refreshes.</p>
-            <p class="settings-desc" style="margin:0">Version 4.5.2 · Vanilla JS · Web Worker powered · PDF.js 6.5.438</p>
+            <p class="settings-desc" style="margin:0 0 10px">Images are stored in IndexedDB and persist across refreshes. The app shell is cached for offline use after your first visit.</p>
+            <p class="settings-desc" style="margin:0">Version 4.6.0 · Vanilla JS · Web Worker powered · PDF.js 6.5.438</p>
           </div>
         </div>
       </section>
@@ -434,5 +443,6 @@
   <script src="js/command-palette.js"></script>
   <script src="js/shortcuts.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/pwa.js"></script>
 </body>
 </html>

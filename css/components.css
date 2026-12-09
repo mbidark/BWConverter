@@ -12,6 +12,10 @@
 .btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .btn.small { padding: 6px 12px; font-size: 11px; gap: 5px; }
 .btn.small .icon { width: 13px; height: 13px; }
+.install-app-btn { white-space: nowrap; }
+.install-app-btn[hidden], #settingsInstallBtn[hidden] { display: none; }
+.install-help { margin: 0 0 12px; line-height: 1.6; }
+.install-instructions { margin: 12px 0 0; line-height: 1.6; }
 
 /* SELECT / INPUT */
 .select, .input { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 550; font-family: var(--font); cursor: pointer; transition: border-color var(--transition); min-width: 120px; }
