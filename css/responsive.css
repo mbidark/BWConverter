@@ -27,6 +27,7 @@
   .editor-panel { width: 100%; max-height: 45vh; border-right: 0; border-top: 1px solid var(--line); }
   .editor-stage { padding: 0; }
   .editor-canvas-viewport { padding: 48px 12px 12px; }
+  .editor-crop-magnifier { top: auto; right: 10px; bottom: 56px; width: min(194px, 48vw); transform: none; }
   .editor-tab { flex-direction: row; gap: 6px; }
   .editor-header { gap: 8px; padding: 8px; }
   .editor-header-left { flex: 1 1 auto; min-width: 0; }

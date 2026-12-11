@@ -88,7 +88,7 @@
 
       <div class="sidebar-footer">
         <span class="local-tag"><span class="dot"></span>IndexedDB</span>
-        <span class="version">v4.6.0</span>
+        <span class="version">v4.6.6</span>
       </div>
     </aside>
 
@@ -337,16 +337,15 @@
         <div class="editor-header-right">
           <button class="icon-btn" id="editorUndo" aria-label="Undo" title="Undo"><svg class="icon"><use href="#i-undo"/></svg></button>
           <button class="icon-btn" id="editorRedo" aria-label="Redo" title="Redo"><svg class="icon"><use href="#i-redo"/></svg></button>
-          <button class="btn ghost" id="editorRestore" type="button" title="Restore original image"><svg class="icon"><use href="#i-undo"/></svg><span class="editor-restore-label">Restore original</span></button>
+          <button class="btn ghost" id="editorRestore" type="button" title="Reset all edits"><svg class="icon"><use href="#i-undo"/></svg><span class="editor-restore-label">Reset all edits</span></button>
           <button class="btn primary" id="editorSave" type="button"><svg class="icon"><use href="#i-check"/></svg><span class="editor-save-label">Save as new</span></button>
         </div>
       </header>
       <div class="editor-body">
         <aside class="editor-panel" id="editorPanel">
           <div class="editor-tabs">
-            <button class="editor-tab active" data-tab="filters" type="button"><svg class="icon"><use href="#i-filter"/></svg> Filters</button>
-            <button class="editor-tab" data-tab="adjust" type="button"><svg class="icon"><use href="#i-sliders"/></svg> Adjust</button>
-            <button class="editor-tab" data-tab="transform" type="button"><svg class="icon"><use href="#i-crop"/></svg> Transform</button>
+            <button class="editor-tab active" data-tab="filters" type="button"><svg class="icon"><use href="#i-sliders"/></svg> Color adjust</button>
+            <button class="editor-tab" data-tab="transform" type="button"><svg class="icon"><use href="#i-crop"/></svg> Crop</button>
           </div>
           <div class="editor-tab-body" id="editorTabBody">
             <!-- Populated by JS -->
@@ -374,8 +373,12 @@
               </div>
             </div>
           </div>
+          <div class="editor-crop-magnifier" id="editorCropMagnifier" hidden>
+            <span class="editor-crop-magnifier-label" id="editorCropMagnifierLabel">Corner detail</span>
+            <canvas id="editorCropMagnifierCanvas" width="240" height="240" aria-label="Magnified crop corner detail"></canvas>
+          </div>
           <div class="editor-stage-actions">
-            <button class="btn small primary" id="editorQuickCrop" type="button" title="Start perspective crop">
+            <button class="btn small primary" id="editorQuickCrop" type="button" title="Crop using the selected size">
               <svg class="icon"><use href="#i-crop"/></svg> Crop
             </button>
             <div class="editor-zoom-controls" role="group" aria-label="Image zoom controls">
