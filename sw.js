@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'mbi-image-lab-v4.6.6';
+const CACHE_NAME = 'mbi-image-lab-v4.7.3';
 const APP_SHELL = [
   './',
   './index.html',

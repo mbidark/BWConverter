@@ -88,7 +88,7 @@
 
       <div class="sidebar-footer">
         <span class="local-tag"><span class="dot"></span>IndexedDB</span>
-        <span class="version">v4.6.6</span>
+        <span class="version">v4.7.3</span>
       </div>
     </aside>
 
@@ -292,7 +292,7 @@
             <div class="settings-card-head"><svg class="icon"><use href="#i-info"/></svg><h3>About</h3></div>
             <p class="settings-desc" style="margin:0 0 10px">MBI Dark Image Lab — a fully client-side image editor. Nothing leaves your device.</p>
             <p class="settings-desc" style="margin:0 0 10px">Images are stored in IndexedDB and persist across refreshes. The app shell is cached for offline use after your first visit.</p>
-            <p class="settings-desc" style="margin:0">Version 4.6.0 · Vanilla JS · Web Worker powered · PDF.js 6.5.438</p>
+            <p class="settings-desc" style="margin:0">Version 4.7.3 · Vanilla JS · Web Worker powered · PDF.js 6.5.438</p>
           </div>
         </div>
       </section>
@@ -331,26 +331,29 @@
     <div class="editor-content">
       <header class="editor-header">
         <div class="editor-header-left">
-          <button class="icon-btn" id="editorClose" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
-          <span class="editor-title" id="editorTitle">Edit image</span>
+          <button class="icon-btn" id="editorClose" type="button" aria-label="Back to gallery" title="Back to gallery"><svg class="icon"><use href="#i-arrow-left"/></svg></button>
+          <div class="editor-file-meta">
+            <span class="editor-eyebrow">IMAGE EDITOR</span>
+            <strong class="editor-title" id="editorTitle">Edit image</strong>
+            <span class="editor-dimensions" id="editorDimensions"></span>
+          </div>
         </div>
-        <div class="editor-header-right">
+        <div class="editor-header-actions">
           <button class="icon-btn" id="editorUndo" aria-label="Undo" title="Undo"><svg class="icon"><use href="#i-undo"/></svg></button>
           <button class="icon-btn" id="editorRedo" aria-label="Redo" title="Redo"><svg class="icon"><use href="#i-redo"/></svg></button>
-          <button class="btn ghost" id="editorRestore" type="button" title="Reset all edits"><svg class="icon"><use href="#i-undo"/></svg><span class="editor-restore-label">Reset all edits</span></button>
-          <button class="btn primary" id="editorSave" type="button"><svg class="icon"><use href="#i-check"/></svg><span class="editor-save-label">Save as new</span></button>
+          <button class="icon-btn" id="editorRestore" type="button" aria-label="Reset all edits" title="Reset all edits"><svg class="icon"><use href="#i-undo"/></svg></button>
+          <button class="btn" id="editorDownload" type="button" title="Download edited PNG"><svg class="icon"><use href="#i-download"/></svg><span class="editor-download-label">Download</span></button>
+          <button class="btn primary" id="editorSave" type="button" title="Save a copy to the gallery"><svg class="icon"><use href="#i-check"/></svg><span class="editor-save-label">Save copy</span></button>
         </div>
       </header>
-      <div class="editor-body">
-        <aside class="editor-panel" id="editorPanel">
-          <div class="editor-tabs">
-            <button class="editor-tab active" data-tab="filters" type="button"><svg class="icon"><use href="#i-sliders"/></svg> Color adjust</button>
-            <button class="editor-tab" data-tab="transform" type="button"><svg class="icon"><use href="#i-crop"/></svg> Crop</button>
-          </div>
-          <div class="editor-tab-body" id="editorTabBody">
-            <!-- Populated by JS -->
-          </div>
-        </aside>
+      <div class="editor-workspace">
+        <nav class="editor-tool-rail" id="editorToolRail" aria-label="Image editing tools">
+          <button class="editor-tool-btn active" data-tool="adjust" type="button" title="Color adjustments" aria-pressed="true"><svg class="icon"><use href="#i-sliders"/></svg><span>Adjust</span></button>
+          <button class="editor-tool-btn" data-tool="crop" type="button" title="Crop image" aria-pressed="false"><svg class="icon"><use href="#i-crop"/></svg><span>Crop</span></button>
+          <button class="editor-tool-btn" data-tool="resize" type="button" title="Resize image" aria-pressed="false"><svg class="icon"><use href="#i-image"/></svg><span>Resize</span></button>
+          <button class="editor-tool-btn" data-tool="rotate" type="button" title="Rotate image" aria-pressed="false"><svg class="icon"><use href="#i-rotate"/></svg><span>Rotate</span></button>
+          <button class="editor-tool-btn" data-tool="flip" type="button" title="Flip image" aria-pressed="false"><svg class="icon"><use href="#i-image"/></svg><span>Flip</span></button>
+        </nav>
         <div class="editor-stage" id="editorStage">
           <div class="editor-canvas-viewport" id="editorCanvasViewport">
             <div class="editor-canvas-wrap" id="editorCanvasWrap">
@@ -394,6 +397,14 @@
           </div>
           <div class="editor-loading" id="editorLoading" hidden><svg class="icon spin"><use href="#i-spinner"/></svg></div>
         </div>
+        <aside class="editor-panel" id="editorPanel" aria-live="polite">
+          <div class="editor-panel-heading">
+            <span class="editor-eyebrow">PROPERTIES</span>
+            <h2 class="editor-tool-title" id="editorToolTitle">Adjust</h2>
+            <p class="editor-tool-description" id="editorToolDescription"></p>
+          </div>
+          <div class="editor-tab-body" id="editorTabBody"></div>
+        </aside>
       </div>
     </div>
   </div>

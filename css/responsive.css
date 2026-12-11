@@ -1,7 +1,10 @@
 @media (max-width: 1024px) {
   .main { padding: 0 24px 36px; }
   .topbar { margin: 0 -24px; padding: 0 24px; }
-  .editor-panel { width: 240px; }
+  .editor-workspace { grid-template-columns: 72px minmax(0, 1fr) 286px; }
+  .editor-tool-rail { padding-right: 7px; padding-left: 7px; }
+  .editor-panel-heading { padding-right: 16px; padding-left: 16px; }
+  .editor-tab-body { padding-right: 16px; padding-left: 16px; }
 }
 
 @media (max-width: 768px) {
@@ -23,16 +26,31 @@
   .gallery.list-layout .preview img { height: 140px; }
   .gallery.list-layout .preview-label { display: flex; }
   .gallery.list-layout .card-foot { border-left: 0; border-top: 1px solid var(--line); }
-  .editor-body { flex-direction: column-reverse; }
-  .editor-panel { width: 100%; max-height: 45vh; border-right: 0; border-top: 1px solid var(--line); }
-  .editor-stage { padding: 0; }
-  .editor-canvas-viewport { padding: 48px 12px 12px; }
-  .editor-crop-magnifier { top: auto; right: 10px; bottom: 56px; width: min(194px, 48vw); transform: none; }
-  .editor-tab { flex-direction: row; gap: 6px; }
-  .editor-header { gap: 8px; padding: 8px; }
-  .editor-header-left { flex: 1 1 auto; min-width: 0; }
-  .editor-header-right { flex: 0 0 auto; gap: 4px; }
-  .editor-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .editor-content { height: 100dvh; }
+  .editor-header { flex-basis: 62px; gap: 8px; padding: 0 10px; }
+  .editor-header-left { flex: 1 1 auto; gap: 7px; }
+  .editor-header-actions { gap: 4px; }
+  .editor-header .icon-btn { width: 32px; height: 32px; }
+  .editor-header .btn { min-height: 32px; padding: 7px 9px; gap: 4px; }
+  .editor-header .btn .icon { width: 14px; height: 14px; }
+  .editor-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(140px, 30dvh) max(68px, calc(68px + env(safe-area-inset-bottom))); grid-template-areas: "stage" "panel" "tools"; }
+  .editor-stage { grid-area: stage; }
+  .editor-tool-rail { grid-area: tools; flex-direction: row; align-items: stretch; gap: 4px; overflow-x: auto; overflow-y: hidden; padding: 5px 8px max(5px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); border-right: 0; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .editor-tool-rail::-webkit-scrollbar { display: none; }
+  .editor-tool-btn { flex: 0 0 68px; min-height: 54px; gap: 3px; padding: 5px 3px; font-size: 9px; }
+  .editor-tool-btn .icon { width: 17px; height: 17px; }
+  .editor-panel { grid-area: panel; min-height: 0; border-top: 1px solid var(--line); border-left: 0; }
+  .editor-panel-heading { display: flex; flex: 0 0 auto; align-items: baseline; gap: 8px; padding: 7px 14px 5px; border-bottom: 0; }
+  .editor-panel-heading .editor-eyebrow, .editor-tool-description { display: none; }
+  .editor-tool-title { margin: 0; font-size: 13px; }
+  .editor-tab-body { padding: 4px 14px 14px; }
+  .editor-canvas-viewport { padding: 52px 10px 10px; }
+  .editor-crop-magnifier { top: auto; right: 8px; bottom: 8px; width: min(150px, 39vw); padding: 6px; transform: none; }
+  .editor-crop-magnifier-label { margin-bottom: 4px; font-size: 9px; }
+  .editor-ctrl { margin-bottom: 12px; }
+  .editor-ctrl-label { margin-bottom: 5px; }
+  .editor-restore-color { margin-bottom: 10px; }
+  .editor-crop-preset-menu { max-height: 180px; }
   .lightbox-stage { padding: 60px 12px calc(132px + env(safe-area-inset-bottom)); }
   .gallery-toolbar-left { width: 100%; }
   .search-wrap { flex: 1; min-width: 0; }
@@ -50,7 +68,16 @@
   .command-shortcut-hint { display: none; }
   .settings-row { flex-direction: column; align-items: flex-start; gap: 8px; }
   .select, .input { width: 100%; }
-  .editor-presets { grid-template-columns: 1fr; }
+  .editor-title { max-width: 78px; font-size: 10px; }
+  .editor-eyebrow { font-size: 8px; }
+  .editor-dimensions { font-size: 9px; }
+  .editor-save-label, .editor-download-label { display: none; }
+  .editor-header { padding-right: 8px; padding-left: 8px; }
+  .editor-header .btn, .editor-header .icon-btn { width: 28px; height: 28px; justify-content: center; padding: 0; }
+  .editor-header-actions { gap: 2px; }
+  .editor-header-left > .icon-btn { width: 28px; height: 28px; }
+  .editor-tool-rail { gap: 2px; padding-right: 5px; padding-left: 5px; }
+  .editor-tool-btn { flex-basis: 62px; }
   .lightbox-toolbar { padding: 12px; }
   .lightbox-info { flex: 1 1 100%; }
   .lightbox-info #lightboxName { max-width: 100%; }

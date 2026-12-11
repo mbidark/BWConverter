@@ -6,11 +6,13 @@
     usingOriginalColor: false,
     history: [],
     historyIndex: -1,
-    activeTab: 'filters',
+    activeTool: 'adjust',
     pendingFilters: {},
     pendingTransform: { rotate: 0, flipH: false, flipV: false, crop: null, perspective: null },
+    pendingResize: null,
     cropMode: false,
     aspectCropMode: false,
+    cropSubtool: 'crop',
     cropPreset: 'free',
     activeCropAspectRatio: null,
     cropDraft: null,
@@ -85,18 +87,14 @@
     { key: 'sharpen', label: 'Sharpen', min: 0, max: 100, def: 0, unit: '%' },
     { key: 'grayscale', label: 'Grayscale', type: 'toggle' },
     { key: 'sepia', label: 'Sepia', type: 'toggle' },
-    { key: 'invert', label: 'Invert', type: 'toggle' },
   ];
 
-  const PRESETS = {
-    None: {},
-    Noir: { grayscale: true, contrast: 130 },
-    Vintage: { sepia: true, contrast: 90, brightness: 110 },
-    Cyberpunk: { hueRotate: 180, saturate: 200, contrast: 120 },
-    'X-Ray': { invert: true, contrast: 140 },
-    Cool: { hueRotate: 30, saturate: 130 },
-    Warm: { hueRotate: -20, saturate: 140, brightness: 105 },
-    Fade: { contrast: 85, brightness: 110, saturate: 80 },
+  const TOOL_META = {
+    adjust: { title: 'Color adjustments', description: 'Tune tone and detail with a live preview.' },
+    crop: { title: 'Crop & perspective', description: 'Crop to a size or correct a photographed page.' },
+    resize: { title: 'Resize', description: 'Set exact pixel dimensions and preserve proportions.' },
+    rotate: { title: 'Rotate', description: 'Straighten or turn the image.' },
+    flip: { title: 'Flip', description: 'Mirror the image horizontally or vertically.' },
   };
 
   async function open(item) {
@@ -114,6 +112,7 @@
     state.pendingTransform = { rotate: 0, flipH: false, flipV: false, crop: null, perspective: null };
     state.cropMode = false;
     state.aspectCropMode = false;
+    state.cropSubtool = 'crop';
     state.cropPreset = 'free';
     state.activeCropAspectRatio = null;
     state.cropDraft = null;
@@ -122,12 +121,14 @@
     state.previewValid = false;
     state.history = [];
     state.historyIndex = -1;
-    state.activeTab = 'filters';
+    state.pendingResize = null;
+    state.activeTool = 'adjust';
     el('editorTitle').textContent = `Editing: ${item.filename}`;
+    el('editorDimensions').textContent = `${state.originalImg.naturalWidth} × ${state.originalImg.naturalHeight} px`;
     el('editor').hidden = false;
     requestAnimationFrame(() => el('editor').classList.add('show'));
     document.body.style.overflow = 'hidden';
-    setActiveTab('filters');
+    setActiveTool('adjust');
     if (!redraw()) {
       close();
       return;
@@ -145,24 +146,38 @@
     }, 220);
   }
 
-  function setActiveTab(tab) {
-    if (state.cropMode && tab !== 'transform') return;
-    state.activeTab = tab;
-    document.querySelectorAll('.editor-tab').forEach((t) => {
-      t.disabled = state.cropMode && t.dataset.tab !== 'transform';
-      t.classList.toggle('active', t.dataset.tab === tab);
+  function setActiveTool(tool) {
+    if (state.cropMode && tool !== state.activeTool) return;
+    state.activeTool = tool;
+    document.querySelectorAll('.editor-tool-btn').forEach((button) => {
+      const active = button.dataset.tool === tool;
+      button.disabled = state.cropMode && !active;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
     });
     renderPanel();
   }
 
   function renderPanel() {
-    document.querySelectorAll('.editor-tab').forEach((tab) => {
-      tab.disabled = state.cropMode && tab.dataset.tab !== 'transform';
+    document.querySelectorAll('.editor-tool-btn').forEach((button) => {
+      const active = button.dataset.tool === state.activeTool;
+      button.disabled = state.cropMode && !active;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
     });
+    const meta = TOOL_META[state.activeTool];
+    el('editorToolTitle').textContent = meta.title;
+    el('editorToolDescription').textContent = meta.description;
     const body = el('editorTabBody');
     body.innerHTML = '';
-    if (state.activeTab === 'filters') renderFiltersPanel(body);
-    else if (state.activeTab === 'transform') renderTransformPanel(body);
+    body.classList.remove('editor-panel-enter');
+    void body.offsetWidth;
+    body.classList.add('editor-panel-enter');
+    if (state.activeTool === 'adjust') renderFiltersPanel(body);
+    else if (state.activeTool === 'crop') renderCropPanel(body);
+    else if (state.activeTool === 'resize') renderResizePanel(body);
+    else if (state.activeTool === 'rotate') renderRotatePanel(body);
+    else if (state.activeTool === 'flip') renderFlipPanel(body);
   }
 
   function renderFiltersPanel(body) {
@@ -173,27 +188,7 @@
     restoreColor.addEventListener('click', restoreOriginalColor);
     body.appendChild(restoreColor);
 
-    const presetWrap = document.createElement('div');
-    presetWrap.className = 'editor-ctrl';
-    presetWrap.innerHTML = '<div class="editor-ctrl-label">Presets</div>';
-    const grid = document.createElement('div');
-    grid.className = 'editor-presets';
-    Object.keys(PRESETS).forEach((name) => {
-      const btn = document.createElement('button');
-      btn.className = 'editor-preset';
-      btn.type = 'button';
-      btn.textContent = name;
-      btn.addEventListener('click', () => {
-        state.pendingFilters = { ...PRESETS[name] };
-        document.querySelectorAll('.editor-preset').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        pushHistory();
-        redraw();
-      });
-      grid.appendChild(btn);
-    });
-    presetWrap.appendChild(grid);
-    body.appendChild(presetWrap);
+    renderInvertControl(body);
 
     FILTER_DEFS.forEach((def) => {
       if (def.type === 'toggle') {
@@ -233,21 +228,40 @@
     });
   }
 
-  function renderTransformPanel(body) {
+  function renderCropPanel(body) {
+    const cropModes = document.createElement('div');
+    cropModes.className = 'editor-crop-mode-switch';
+    [['crop', 'Crop'], ['perspective', 'Perspective']].forEach(([mode, label]) => {
+      const button = document.createElement('button');
+      button.className = 'editor-crop-mode-btn';
+      button.type = 'button';
+      button.textContent = label;
+      button.setAttribute('aria-pressed', String(state.cropSubtool === mode));
+      button.classList.toggle('active', state.cropSubtool === mode);
+      button.disabled = state.cropMode;
+      button.addEventListener('click', () => {
+        state.cropSubtool = mode;
+        renderPanel();
+      });
+      cropModes.appendChild(button);
+    });
+    body.appendChild(cropModes);
+
     const cropPresetControl = document.createElement('div');
     cropPresetControl.className = 'editor-ctrl editor-crop-preset-control';
     const cropPresetLabel = document.createElement('div');
     cropPresetLabel.className = 'editor-ctrl-label';
-    cropPresetLabel.textContent = 'Output crop size';
+    cropPresetLabel.textContent = 'Output size';
     const cropPresetTrigger = document.createElement('button');
     cropPresetTrigger.className = 'editor-crop-preset-trigger';
     cropPresetTrigger.type = 'button';
     cropPresetTrigger.setAttribute('aria-haspopup', 'listbox');
     cropPresetTrigger.setAttribute('aria-expanded', 'false');
-    cropPresetTrigger.disabled = state.cropMode && !state.aspectCropMode;
+    cropPresetTrigger.disabled = state.cropMode && state.cropSubtool !== 'perspective' && !state.aspectCropMode;
     const selectedPreset = CROP_PRESETS.find(({ key }) => key === state.cropPreset) || CROP_PRESETS[0];
     const selectedLabel = document.createElement('span');
     selectedLabel.textContent = selectedPreset.label;
+    let stretchFullPhotoButton;
     const caret = document.createElement('span');
     caret.className = 'editor-crop-preset-caret';
     caret.setAttribute('aria-hidden', 'true');
@@ -258,7 +272,7 @@
     cropPresetMenu.className = 'editor-crop-preset-menu';
     cropPresetMenu.id = 'editorCropPresetMenu';
     cropPresetMenu.setAttribute('role', 'listbox');
-    cropPresetMenu.setAttribute('aria-label', 'Print crop size options');
+    cropPresetMenu.setAttribute('aria-label', 'Print output size options');
     cropPresetMenu.hidden = true;
     CROP_PRESETS.forEach(({ key, label }) => {
       const option = document.createElement('button');
@@ -270,6 +284,7 @@
       option.addEventListener('click', () => {
         state.cropPreset = key;
         selectedLabel.textContent = label;
+        if (stretchFullPhotoButton) stretchFullPhotoButton.disabled = state.cropMode || !CROP_PRESETS.find((preset) => preset.key === key).ratio;
         if (state.aspectCropMode) {
           state.activeCropAspectRatio = CROP_PRESETS.find((preset) => preset.key === key).ratio;
           if (state.activeCropAspectRatio) {
@@ -323,28 +338,48 @@
     cropPresetControl.append(cropPresetLabel, cropPresetMenu);
     const cropPresetHint = document.createElement('p');
     cropPresetHint.className = 'settings-desc';
-    cropPresetHint.textContent = 'Set the corners first, then choose a size to fit the crop. You can also choose a size before starting.';
+    cropPresetHint.textContent = 'Choose a print ratio, then crop the photo or stretch the full photo to fill it.';
     cropPresetControl.appendChild(cropPresetHint);
     body.appendChild(cropPresetControl);
 
     const cropHelp = document.createElement('p');
     cropHelp.className = 'settings-desc editor-crop-help';
-    cropHelp.textContent = 'Move the box or drag its corners. Choosing a size fits the crop to that ratio.';
+    cropHelp.textContent = 'Crop trims the outside. Stretch full photo keeps every part and fills the selected ratio, but changes proportions.';
     body.appendChild(cropHelp);
 
-    const aspectCropButton = document.createElement('button');
-    aspectCropButton.className = 'btn primary editor-start-crop';
-    aspectCropButton.type = 'button';
-    aspectCropButton.textContent = state.aspectCropMode ? 'Apply crop' : 'Start crop';
-    aspectCropButton.disabled = state.cropMode && !state.aspectCropMode;
-    aspectCropButton.addEventListener('click', () => {
-      if (state.aspectCropMode) applyCrop();
-      else {
-        const preset = CROP_PRESETS.find(({ key }) => key === state.cropPreset);
-        startAspectCrop(preset?.ratio ?? null);
-      }
+    const cropAction = document.createElement('button');
+    cropAction.className = 'btn primary editor-start-crop';
+    cropAction.type = 'button';
+    if (state.cropSubtool === 'perspective') {
+      cropAction.textContent = state.cropMode ? 'Apply perspective' : 'Select perspective corners';
+      cropAction.disabled = state.cropMode && state.aspectCropMode;
+      cropAction.addEventListener('click', () => {
+        if (state.cropMode) applyCrop();
+        else startPerspectiveCrop();
+      });
+    } else {
+      cropAction.textContent = state.aspectCropMode ? 'Apply crop' : 'Start crop';
+      cropAction.disabled = state.cropMode && !state.aspectCropMode;
+      cropAction.addEventListener('click', () => {
+        if (state.aspectCropMode) applyCrop();
+        else {
+          const preset = CROP_PRESETS.find(({ key }) => key === state.cropPreset);
+          startAspectCrop(preset?.ratio ?? null);
+        }
+      });
+    }
+    body.appendChild(cropAction);
+
+    stretchFullPhotoButton = document.createElement('button');
+    stretchFullPhotoButton.className = 'btn editor-stretch-full-image';
+    stretchFullPhotoButton.type = 'button';
+    stretchFullPhotoButton.textContent = 'Stretch full photo to size';
+    stretchFullPhotoButton.disabled = state.cropMode || !selectedPreset.ratio;
+    stretchFullPhotoButton.addEventListener('click', () => {
+      const preset = CROP_PRESETS.find(({ key }) => key === state.cropPreset);
+      if (preset?.ratio) stretchFullPhotoToRatio(preset.ratio);
     });
-    body.appendChild(aspectCropButton);
+    body.appendChild(stretchFullPhotoButton);
 
     if (state.cropMode) {
       const cancelCropButton = document.createElement('button');
@@ -354,120 +389,269 @@
       cancelCropButton.addEventListener('click', cancelCrop);
       body.appendChild(cancelCropButton);
     }
+    if (!state.cropMode && (state.pendingTransform.crop || state.pendingTransform.perspective)) {
+      renderResizeControls(body);
+      if (state.cropSubtool === 'crop') {
+        const recrop = document.createElement('button');
+        recrop.className = 'btn editor-reset-crop';
+        recrop.type = 'button';
+        recrop.textContent = 'Re-crop';
+        recrop.addEventListener('click', () => startAspectCrop(null));
+        body.appendChild(recrop);
+      }
+      const reset = document.createElement('button');
+      reset.className = 'btn editor-reset-crop';
+      reset.type = 'button';
+      reset.textContent = state.cropSubtool === 'perspective' ? 'Reset perspective' : 'Reset crop';
+      reset.addEventListener('click', resetCrop);
+      body.appendChild(reset);
+    }
+  }
 
-    const advancedTools = document.createElement('details');
-    advancedTools.className = 'editor-advanced-tools';
-    advancedTools.open = state.cropMode && !state.aspectCropMode;
-    const advancedSummary = document.createElement('summary');
-    advancedSummary.textContent = 'Perspective & transform (advanced)';
-    advancedTools.appendChild(advancedSummary);
-    body.appendChild(advancedTools);
+  function renderResizeControls(body) {
+    const canvas = el('editorCanvas');
+    const initialSize = state.pendingResize || {
+      width: canvas.width,
+      height: canvas.height,
+      ratio: canvas.width / canvas.height,
+      keepRatio: true,
+      stretch: false,
+    };
+    const section = document.createElement('section');
+    section.className = 'editor-size-controls';
+    const title = document.createElement('h3');
+    title.textContent = 'Output size';
+    section.appendChild(title);
+    if (initialSize.stretch) {
+      const note = document.createElement('p');
+      note.className = 'editor-stretch-mode-note';
+      note.textContent = 'Full photo stretched to the selected ratio; proportions may change.';
+      section.appendChild(note);
+    }
+    const fields = document.createElement('div');
+    fields.className = 'editor-size-grid';
+    const widthField = document.createElement('label');
+    widthField.className = 'editor-size-field';
+    widthField.innerHTML = '<span>Width (px)</span><input type="number" min="1" max="32767" step="1" inputmode="numeric">';
+    const heightField = document.createElement('label');
+    heightField.className = 'editor-size-field';
+    heightField.innerHTML = '<span>Height (px)</span><input type="number" min="1" max="32767" step="1" inputmode="numeric">';
+    const widthInput = widthField.querySelector('input');
+    const heightInput = heightField.querySelector('input');
+    widthInput.value = String(initialSize.width);
+    heightInput.value = String(initialSize.height);
+    fields.append(widthField, heightField);
+    section.appendChild(fields);
 
+    const ratioButton = document.createElement('button');
+    ratioButton.className = 'btn editor-ratio-lock';
+    ratioButton.type = 'button';
+    const setRatioButton = (locked) => {
+      ratioButton.textContent = locked ? 'Ratio locked' : 'Ratio unlocked';
+      ratioButton.classList.toggle('active', locked);
+      ratioButton.setAttribute('aria-pressed', String(locked));
+    };
+    setRatioButton(initialSize.keepRatio);
+    ratioButton.addEventListener('click', () => {
+      const current = state.pendingResize || initialSize;
+      const locked = !current.keepRatio;
+      const width = Number(widthInput.value);
+      const height = Number(heightInput.value);
+      if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) {
+        window.MbiUI.toast('Enter positive integer dimensions before changing the ratio lock.', true);
+        widthInput.value = String(current.width);
+        heightInput.value = String(current.height);
+        return;
+      }
+      try {
+        U.assertImageDimensions(width, height, 'Resized image');
+      } catch (err) {
+        window.MbiUI.toast(err.message, true);
+        widthInput.value = String(current.width);
+        heightInput.value = String(current.height);
+        return;
+      }
+      state.pendingResize = {
+        ...current,
+        width,
+        height,
+        ratio: locked ? width / height : current.ratio,
+        keepRatio: locked,
+      };
+      setRatioButton(locked);
+      pushHistory();
+    });
+    section.appendChild(ratioButton);
+
+    const applyDimension = (changed) => {
+      const value = Number(changed === 'width' ? widthInput.value : heightInput.value);
+      if (!Number.isSafeInteger(value) || value < 1) return;
+      const current = state.pendingResize || initialSize;
+      const { keepRatio, ratio } = current;
+      const width = changed === 'width' ? value : keepRatio ? Math.round(value * ratio) : Number(widthInput.value);
+      const height = changed === 'height' ? value : keepRatio ? Math.round(value / ratio) : Number(heightInput.value);
+      try {
+        U.assertImageDimensions(width, height, 'Resized image');
+      } catch (err) {
+        window.MbiUI.toast(err.message, true);
+        widthInput.value = String(current.width);
+        heightInput.value = String(current.height);
+        return;
+      }
+      state.pendingResize = { ...current, width, height, ratio: keepRatio ? ratio : width / height, keepRatio };
+      widthInput.value = String(width);
+      heightInput.value = String(height);
+      redraw();
+    };
+    const saveDimension = (changed) => {
+      const current = state.pendingResize || initialSize;
+      const input = changed === 'width' ? widthInput : heightInput;
+      if (!input.value || Number(input.value) < 1) input.value = String(current[changed]);
+      pushHistory();
+    };
+    widthInput.addEventListener('input', () => applyDimension('width'));
+    heightInput.addEventListener('input', () => applyDimension('height'));
+    widthInput.addEventListener('change', () => saveDimension('width'));
+    heightInput.addEventListener('change', () => saveDimension('height'));
+
+    const reset = document.createElement('button');
+    reset.className = 'btn editor-reset-size';
+    reset.type = 'button';
+    reset.textContent = 'Reset dimensions';
+    reset.addEventListener('click', () => {
+      state.pendingResize = null;
+      redraw();
+      pushHistory();
+      renderPanel();
+    });
+    section.appendChild(reset);
+    body.appendChild(section);
+  }
+
+  function stretchFullPhotoToRatio(ratio) {
+    if (!Number.isFinite(ratio) || ratio <= 0) {
+      window.MbiUI.toast('Choose a print size before stretching the full photo.', true);
+      return;
+    }
+    const canvas = el('editorCanvas');
+    const sourceWidth = state.pendingResize?.stretch ? state.pendingResize.sourceWidth : canvas.width;
+    const sourceHeight = state.pendingResize?.stretch ? state.pendingResize.sourceHeight : canvas.height;
+    const sourceRatio = sourceWidth / sourceHeight;
+    const width = sourceRatio > ratio ? sourceWidth : Math.ceil(sourceHeight * ratio);
+    const height = sourceRatio > ratio ? Math.ceil(sourceWidth / ratio) : sourceHeight;
+    try {
+      U.assertImageDimensions(width, height, 'Stretched image');
+    } catch (err) {
+      window.MbiUI.toast(err.message, true);
+      return;
+    }
+    const previousResize = state.pendingResize;
+    state.pendingResize = {
+      width,
+      height,
+      ratio,
+      keepRatio: true,
+      stretch: true,
+      sourceWidth,
+      sourceHeight,
+    };
+    if (!redraw()) {
+      state.pendingResize = previousResize;
+      redraw();
+      return;
+    }
+    pushHistory();
+    renderPanel();
+    window.MbiUI.toast('Full photo stretched to the selected ratio.');
+  }
+
+  function renderResizePanel(body) {
+    const help = document.createElement('p');
+    help.className = 'settings-desc editor-crop-help';
+    help.textContent = 'Set exact pixel dimensions. The ratio is locked by default.';
+    body.appendChild(help);
+    renderResizeControls(body);
+  }
+
+  function renderRotatePanel(body) {
     const angle = document.createElement('div');
     angle.className = 'editor-ctrl';
     angle.innerHTML = `
       <div class="editor-ctrl-label"><span>Straighten</span><span class="val">${state.pendingTransform.rotate.toFixed(1)}°</span></div>
       <input type="range" min="-180" max="180" step="0.1" value="${state.pendingTransform.rotate}">
     `;
-    const angleRange = angle.querySelector('input');
-    const angleValue = angle.querySelector('.val');
-    angleRange.addEventListener('input', (e) => {
-      state.pendingTransform.rotate = parseFloat(e.target.value);
-      angleValue.textContent = `${state.pendingTransform.rotate.toFixed(1)}°`;
+    const range = angle.querySelector('input');
+    const value = angle.querySelector('.val');
+    range.addEventListener('input', (event) => {
+      state.pendingTransform.rotate = parseFloat(event.target.value);
+      value.textContent = `${state.pendingTransform.rotate.toFixed(1)}°`;
       redraw();
     });
-    angleRange.addEventListener('change', pushHistory);
-    advancedTools.appendChild(angle);
-
-    const rotRow = document.createElement('div');
-    rotRow.className = 'editor-btn-row';
-    ['-90', '90'].forEach((deg) => {
-      const btn = document.createElement('button');
-      btn.className = 'btn';
-      btn.type = 'button';
-      btn.innerHTML = `<svg class="icon"><use href="#i-rotate"/></svg> ${deg}°`;
-      btn.addEventListener('click', () => {
-        state.pendingTransform.rotate = ((state.pendingTransform.rotate + parseInt(deg, 10) + 180) % 360 + 360) % 360 - 180;
+    range.addEventListener('change', pushHistory);
+    body.appendChild(angle);
+    const row = document.createElement('div');
+    row.className = 'editor-btn-row';
+    ['-90', '90'].forEach((degrees) => {
+      const button = document.createElement('button');
+      button.className = 'btn';
+      button.type = 'button';
+      button.textContent = `${degrees}°`;
+      button.addEventListener('click', () => {
+        state.pendingTransform.rotate = ((state.pendingTransform.rotate + Number(degrees) + 180) % 360 + 360) % 360 - 180;
         pushHistory();
         renderPanel();
         redraw();
       });
-      rotRow.appendChild(btn);
+      row.appendChild(button);
     });
-    advancedTools.appendChild(rotRow);
-
-    const flipRow = document.createElement('div');
-    flipRow.className = 'editor-btn-row';
-    const flipH = document.createElement('button');
-    flipH.className = 'btn';
-    flipH.type = 'button';
-    flipH.innerHTML = '<svg class="icon"><use href="#i-image"/></svg> Flip H';
-    flipH.addEventListener('click', () => { state.pendingTransform.flipH = !state.pendingTransform.flipH; pushHistory(); redraw(); });
-    const flipV = document.createElement('button');
-    flipV.className = 'btn';
-    flipV.type = 'button';
-    flipV.innerHTML = '<svg class="icon"><use href="#i-image"/></svg> Flip V';
-    flipV.addEventListener('click', () => { state.pendingTransform.flipV = !state.pendingTransform.flipV; pushHistory(); redraw(); });
-    flipRow.append(flipH, flipV);
-    advancedTools.appendChild(flipRow);
-
-    const reset = document.createElement('button');
-    reset.className = 'btn';
-    reset.type = 'button';
-    reset.style.width = '100%';
-    reset.style.justifyContent = 'center';
-    reset.innerHTML = '<svg class="icon"><use href="#i-undo"/></svg> Reset transform';
-    reset.addEventListener('click', () => {
-      state.cropMode = false;
-      state.aspectCropMode = false;
-      state.activeCropAspectRatio = null;
-      state.cropDraft = null;
-      state.pendingTransform = { rotate: 0, flipH: false, flipV: false, crop: null, perspective: null };
-      el('editorSave').disabled = false;
-      updateStageActions();
-      pushHistory();
-      renderPanel();
-      redraw();
-    });
-    advancedTools.appendChild(reset);
-
-    const cropActions = document.createElement('div');
-    cropActions.className = 'editor-btn-row editor-crop-actions';
-    const cropButton = document.createElement('button');
-    cropButton.className = 'btn';
-    cropButton.type = 'button';
-    cropButton.textContent = state.cropMode && !state.aspectCropMode ? 'Adjusting corners…' : 'Perspective crop';
-    cropButton.disabled = state.cropMode;
-    cropButton.addEventListener('click', () => startCrop());
-    const applyCropButton = document.createElement('button');
-    applyCropButton.className = 'btn primary';
-    applyCropButton.type = 'button';
-    applyCropButton.textContent = 'Apply perspective';
-    applyCropButton.disabled = !state.cropMode || state.aspectCropMode;
-    applyCropButton.addEventListener('click', applyCrop);
-    const cropHint = document.createElement('p');
-    cropHint.className = 'settings-desc';
-    cropHint.textContent = 'Drag each corner to square up a tilted photo.';
-    advancedTools.appendChild(cropHint);
-    cropActions.append(cropButton, applyCropButton);
-    advancedTools.appendChild(cropActions);
-
-    const resetCropButton = document.createElement('button');
-    resetCropButton.className = 'btn';
-    resetCropButton.type = 'button';
-    resetCropButton.style.width = '100%';
-    resetCropButton.style.justifyContent = 'center';
-    resetCropButton.textContent = 'Reset crop';
-    resetCropButton.disabled = !state.pendingTransform.crop && !state.pendingTransform.perspective && !state.cropMode;
-    resetCropButton.addEventListener('click', resetCrop);
-    advancedTools.appendChild(resetCropButton);
+    body.appendChild(row);
   }
 
-  function startCrop() {
+  function renderFlipPanel(body) {
+    const row = document.createElement('div');
+    row.className = 'editor-btn-row';
+    [['flipH', 'Flip horizontal'], ['flipV', 'Flip vertical']].forEach(([key, label]) => {
+      const button = document.createElement('button');
+      button.className = 'btn';
+      button.type = 'button';
+      button.textContent = label;
+      button.setAttribute('aria-pressed', String(state.pendingTransform[key]));
+      button.classList.toggle('active', state.pendingTransform[key]);
+      button.addEventListener('click', () => {
+        state.pendingTransform[key] = !state.pendingTransform[key];
+        pushHistory();
+        renderPanel();
+        redraw();
+      });
+      row.appendChild(button);
+    });
+    body.appendChild(row);
+  }
+
+  function renderInvertControl(body) {
+    const control = document.createElement('label');
+    control.className = 'editor-toggle-control';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = Boolean(state.pendingFilters.invert);
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) state.pendingFilters.invert = true;
+      else delete state.pendingFilters.invert;
+      pushHistory();
+      redraw();
+    });
+    const label = document.createElement('span');
+    label.textContent = 'Invert colors';
+    control.append(checkbox, label);
+    body.appendChild(control);
+  }
+
+  function startPerspectiveCrop() {
     if (state.cropMode) return;
     state.cropMode = true;
     state.aspectCropMode = false;
-    state.activeTab = 'transform';
+    state.activeTool = 'crop';
+    state.cropSubtool = 'perspective';
     if (state.pendingTransform.perspective) {
       state.cropDraft = state.pendingTransform.perspective.map((point) => ({ ...point }));
     } else {
@@ -479,7 +663,7 @@
         { x: crop.x, y: crop.y + crop.h },
       ];
     }
-    el('editorSave').disabled = true;
+    updateEditorActions();
     updateStageActions();
     renderPanel();
     redraw();
@@ -523,8 +707,9 @@
     if (state.cropMode) return;
     state.cropMode = true;
     state.aspectCropMode = true;
+    state.cropSubtool = 'crop';
     state.activeCropAspectRatio = ratio;
-    state.activeTab = 'transform';
+    state.activeTool = 'crop';
     if (!redraw()) {
       state.cropMode = false;
       state.aspectCropMode = false;
@@ -539,7 +724,7 @@
         { x: 0.06, y: 0.06 }, { x: 0.94, y: 0.06 },
         { x: 0.94, y: 0.94 }, { x: 0.06, y: 0.94 },
       ];
-    el('editorSave').disabled = true;
+    updateEditorActions();
     updateStageActions();
     renderPanel();
     redraw();
@@ -561,13 +746,14 @@
         w: Math.max(...xs) - Math.min(...xs),
         h: Math.max(...ys) - Math.min(...ys),
       };
+      state.pendingResize = null;
       state.cropMode = false;
       state.aspectCropMode = false;
       if (!redraw()) {
         state.pendingTransform.crop = previousCrop;
         state.cropMode = true;
         state.aspectCropMode = true;
-        el('editorSave').disabled = true;
+        updateEditorActions();
         updateStageActions();
         renderPanel();
         redraw();
@@ -575,7 +761,7 @@
       }
       state.cropDraft = null;
       state.activeCropAspectRatio = null;
-      el('editorSave').disabled = false;
+      updateEditorActions();
       updateStageActions();
       pushHistory();
       renderPanel();
@@ -585,20 +771,21 @@
     const previousCrop = state.pendingTransform.crop;
     state.pendingTransform.perspective = state.cropDraft.map((point) => ({ ...point }));
     state.pendingTransform.crop = null;
+    state.pendingResize = null;
     state.cropMode = false;
     state.aspectCropMode = false;
     if (!redraw()) {
       state.pendingTransform.perspective = previousPerspective;
       state.pendingTransform.crop = previousCrop;
       state.cropMode = true;
-      el('editorSave').disabled = true;
+      updateEditorActions();
       updateStageActions();
       renderPanel();
       redraw();
       return;
     }
     state.cropDraft = null;
-    el('editorSave').disabled = false;
+    updateEditorActions();
     updateStageActions();
     pushHistory();
     renderPanel();
@@ -610,10 +797,9 @@
     state.activeCropAspectRatio = null;
     state.cropDraft = null;
     state.cropDrag = null;
-    el('editorSave').disabled = false;
     updateStageActions();
-    renderPanel();
     redraw();
+    renderPanel();
   }
 
   function resetCrop() {
@@ -624,7 +810,7 @@
     state.cropDrag = null;
     state.pendingTransform.crop = null;
     state.pendingTransform.perspective = null;
-    el('editorSave').disabled = false;
+    updateEditorActions();
     updateStageActions();
     pushHistory();
     renderPanel();
@@ -634,7 +820,7 @@
   function updateStageActions() {
     const cropButton = el('editorQuickCrop');
     cropButton.disabled = state.cropMode || !state.originalImg;
-    cropButton.title = state.cropMode ? 'Finish or cancel the current crop' : 'Start perspective crop';
+    cropButton.title = state.cropMode ? 'Finish or cancel the current crop' : 'Start crop with the selected size';
     const cropLabel = state.cropMode ? 'Cropping…' : 'Crop';
     if (cropButton.dataset.label !== cropLabel) {
       cropButton.innerHTML = `<svg class="icon"><use href="#i-crop"/></svg> ${cropLabel}`;
@@ -643,6 +829,19 @@
     el('editorZoomOut').disabled = state.zoom <= MIN_ZOOM;
     el('editorZoomIn').disabled = state.zoom >= MAX_ZOOM;
     el('editorZoomLevel').textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+
+  function updateEditorActions() {
+    const disabled = !state.previewValid || state.cropMode || state.saving;
+    el('editorSave').disabled = disabled;
+    el('editorDownload').disabled = disabled;
+  }
+
+  function setProcessing(processing) {
+    state.saving = processing;
+    el('editorLoading').hidden = !processing;
+    el('editorStage').setAttribute('aria-busy', String(processing));
+    updateEditorActions();
   }
 
   function updateCanvasViewport(preserveCenter = false) {
@@ -898,18 +1097,25 @@
       const cropY = crop ? U.clamp(Math.round(crop.y * processed.height), 0, processed.height - 1) : 0;
       const cropWidth = crop ? U.clamp(Math.round(crop.w * processed.width), 1, processed.width - cropX) : processed.width;
       const cropHeight = crop ? U.clamp(Math.round(crop.h * processed.height), 1, processed.height - cropY) : processed.height;
-      canvas.width = cropWidth;
-      canvas.height = cropHeight;
-      ctx.clearRect(0, 0, cropWidth, cropHeight);
-      ctx.drawImage(processed, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
-      applySharpen(ctx, cropWidth, cropHeight, sharpness);
+      const resize = state.cropMode ? null : state.pendingResize;
+      const outputWidth = resize?.width ?? cropWidth;
+      const outputHeight = resize?.height ?? cropHeight;
+      U.assertImageDimensions(outputWidth, outputHeight, 'Resized image');
+      canvas.width = outputWidth;
+      canvas.height = outputHeight;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.clearRect(0, 0, outputWidth, outputHeight);
+      ctx.drawImage(processed, cropX, cropY, cropWidth, cropHeight, 0, 0, outputWidth, outputHeight);
+      applySharpen(ctx, outputWidth, outputHeight, sharpness);
       updateCanvasViewport(true);
       state.previewValid = true;
-      el('editorSave').disabled = state.cropMode || state.saving;
+      el('editorDimensions').textContent = `${outputWidth} × ${outputHeight} px`;
+      updateEditorActions();
       return true;
     } catch (err) {
       state.previewValid = false;
-      el('editorSave').disabled = true;
+      updateEditorActions();
       console.error('Editor preview failed:', err);
       window.MbiUI.toast(`Preview failed: ${err.message}`, true);
       return false;
@@ -920,6 +1126,7 @@
     const snapshot = JSON.stringify({
       filters: state.pendingFilters,
       transform: state.pendingTransform,
+      resize: state.pendingResize,
       usingOriginalColor: state.usingOriginalColor,
     });
     if (state.history[state.historyIndex] === snapshot) {
@@ -950,15 +1157,15 @@
     state.usingOriginalColor = usingOriginalColor;
     state.pendingFilters = snapshot.filters;
     state.pendingTransform = snapshot.transform;
+    state.pendingResize = snapshot.resize || null;
     state.cropMode = false;
     state.aspectCropMode = false;
     state.activeCropAspectRatio = null;
     state.cropDraft = null;
     state.cropDrag = null;
-    el('editorSave').disabled = false;
     updateStageActions();
+    if (!redraw()) return false;
     renderPanel();
-    redraw();
     return true;
   }
 
@@ -1003,16 +1210,16 @@
     }
     state.pendingFilters = {};
     state.pendingTransform = { rotate: 0, flipH: false, flipV: false, crop: null, perspective: null };
+    state.pendingResize = null;
     state.cropMode = false;
     state.aspectCropMode = false;
     state.activeCropAspectRatio = null;
     state.cropDraft = null;
     state.cropDrag = null;
-    el('editorSave').disabled = false;
     updateStageActions();
     pushHistory();
-    renderPanel();
     if (!redraw()) return;
+    renderPanel();
     window.MbiUI.toast('Reset all edits to the image as it was opened.');
   }
 
@@ -1053,8 +1260,7 @@
     const canvas = el('editorCanvas');
     const width = canvas.width;
     const height = canvas.height;
-    state.saving = true;
-    el('editorSave').disabled = true;
+    setProcessing(true);
     try {
       const blob = await new Promise((res, rej) => canvas.toBlob((result) => result ? res(result) : rej(new Error('PNG export failed.')), 'image/png'));
       const originalName = item.filename.replace(/\.png$/i, '');
@@ -1080,15 +1286,35 @@
       console.error('Could not save edited image:', err);
       window.MbiUI.toast(`Could not save edited image: ${err.message}`, true);
     } finally {
-      state.saving = false;
-      if (state.previewValid && !state.cropMode) el('editorSave').disabled = false;
+      setProcessing(false);
+    }
+  }
+
+  async function downloadCurrentEdit() {
+    if (state.saving || state.cropMode || !state.previewValid) return;
+    setProcessing(true);
+    try {
+      const canvas = el('editorCanvas');
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob((result) => result ? resolve(result) : reject(new Error('PNG export failed.')), 'image/png');
+      });
+      const baseName = state.item.filename.replace(/\.png$/i, '');
+      U.downloadBlob(blob, `${baseName}_edited.png`);
+      window.MbiUI.toast('Downloaded edited image.');
+    } catch (err) {
+      console.error('Could not download edited image:', err);
+      window.MbiUI.toast(`Could not download edited image: ${err.message}`, true);
+    } finally {
+      setProcessing(false);
     }
   }
 
   function bind() {
     el('editorClose').addEventListener('click', close);
     el('editorBackdrop').addEventListener('click', close);
-    document.querySelectorAll('.editor-tab').forEach((tab) => tab.addEventListener('click', () => setActiveTab(tab.dataset.tab)));
+    document.querySelectorAll('.editor-tool-btn').forEach((button) => {
+      button.addEventListener('click', () => setActiveTool(button.dataset.tool));
+    });
     el('editorUndo').addEventListener('click', undo);
     el('editorRedo').addEventListener('click', redo);
     el('editorRestore').addEventListener('click', restoreOriginal);
@@ -1101,9 +1327,10 @@
       }
     });
     el('editorSave').addEventListener('click', saveAsNew);
+    el('editorDownload').addEventListener('click', downloadCurrentEdit);
     el('editorQuickCrop').addEventListener('click', () => {
-      setActiveTab('transform');
       const preset = CROP_PRESETS.find(({ key }) => key === state.cropPreset);
+      setActiveTool('crop');
       startAspectCrop(preset?.ratio ?? null);
     });
     el('editorZoomOut').addEventListener('click', () => setZoom(state.zoom / 1.25));
